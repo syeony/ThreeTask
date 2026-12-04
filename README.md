@@ -9,8 +9,10 @@
 
 ## 기술 스택
 
-- Expo SDK 58 (React Native 0.88), TypeScript
-- [`expo-widgets`](https://docs.expo.dev/versions/v58.0.0/sdk/widgets/) + `@expo/ui/swift-ui`: 위젯과 Live Activity를 JSX로 작성
+- Expo SDK 57 (React Native 0.86), TypeScript
+  - SDK 58은 Xcode 27 기준이라 Xcode 26.2에서 `expo-modules-jsi` 빌드가 실패해서 57을 씁니다. Xcode 27로 올리면 58로 업그레이드할 수 있어요.
+- [`expo-widgets`](https://docs.expo.dev/versions/v57.0.0/sdk/widgets/) + `@expo/ui/swift-ui`: 위젯과 Live Activity를 JSX로 작성
+- 위젯 크기: 홈 화면 소형·중형, 잠금화면 직사각형(`accessoryRectangular`)
 - `expo-notifications`: 타이머 종료 알림
 - AsyncStorage: 앱 쪽 저장소
 
