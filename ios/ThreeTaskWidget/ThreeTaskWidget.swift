@@ -46,6 +46,19 @@ struct ThreeTaskWidgetView: View {
   private var tasks: [DayTask] { entry.value.tasks.filter { !$0.title.isEmpty } }
   private var doneCount: Int { tasks.filter(\.done).count }
 
+  /// 위젯 크기별로 보여줄 개수. 공간이 모자라면 안 한 일을 먼저 보여준다.
+  private var visibleTasks: [DayTask] {
+    let limit: Int
+    switch family {
+    case .accessoryRectangular, .systemSmall: limit = 3
+    default: limit = SharedStore.taskCount
+    }
+    guard tasks.count > limit else { return tasks }
+    let ordered = tasks.filter { !$0.done } + tasks.filter(\.done)
+    let picked = Set(ordered.prefix(limit).map(\.id))
+    return tasks.filter { picked.contains($0.id) }
+  }
+
   var body: some View {
     Group {
       if family == .accessoryRectangular {
@@ -69,8 +82,10 @@ struct ThreeTaskWidgetView: View {
         Text("탭해서 오늘 할 일을 정해요").font(.caption).foregroundStyle(.secondary)
       }
     } else {
-      let small = family == .systemSmall
-      VStack(alignment: .leading, spacing: small ? 6 : 8) {
+      // 소형이거나, 중형에 4~5개를 넣을 때는 촘촘하게 그린다.
+      let small = family == .systemSmall || (family == .systemMedium && visibleTasks.count > 3)
+      let large = family == .systemLarge
+      VStack(alignment: .leading, spacing: large ? 14 : (small ? 4 : 8)) {
         HStack {
           Text(doneCount == tasks.count ? "오늘 끝! 🎉" : "퇴근 후 3가지")
             .font(.caption.bold())
@@ -78,14 +93,14 @@ struct ThreeTaskWidgetView: View {
           Spacer()
           Text("\(doneCount)/\(tasks.count)").font(.caption).foregroundStyle(.secondary)
         }
-        ForEach(tasks) { task in
+        ForEach(visibleTasks) { task in
           Button(intent: ToggleTaskIntent(taskID: task.id)) {
             HStack(spacing: 8) {
               Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: small ? 17 : 19))
+                .font(.system(size: large ? 22 : (small ? 17 : 19)))
                 .foregroundStyle(task.done ? threeTaskAccent : Color.gray.opacity(0.6))
               Text(task.title)
-                .font(small ? .footnote.weight(.medium) : .subheadline.weight(.medium))
+                .font(large ? .body.weight(.medium) : (small ? .footnote.weight(.medium) : .subheadline.weight(.medium)))
                 .lineLimit(1)
                 .strikethrough(task.done)
                 .foregroundStyle(task.done ? .tertiary : .primary)
@@ -110,7 +125,7 @@ struct ThreeTaskWidgetView: View {
       }
     } else {
       VStack(alignment: .leading, spacing: 1) {
-        ForEach(tasks) { task in
+        ForEach(visibleTasks) { task in
           Button(intent: ToggleTaskIntent(taskID: task.id)) {
             HStack(spacing: 4) {
               Image(systemName: task.done ? "checkmark.circle.fill" : "circle").font(.system(size: 13))
@@ -139,6 +154,6 @@ struct ThreeTaskWidget: Widget {
     }
     .configurationDisplayName("퇴근 후 3가지")
     .description("오늘 할 일 3가지를 위젯에서 바로 체크해요.")
-    .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
   }
 }

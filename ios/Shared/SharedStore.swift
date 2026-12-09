@@ -16,7 +16,8 @@ struct DayTasks: Codable, Hashable {
 
 enum SharedStore {
   static let appGroup = "group.com.syeony.threetask"
-  static let taskCount = 3
+  /// 최대 할 일 개수. 잠금화면 위젯은 이 중 3개, 홈/오늘 보기 위젯은 전부 보여준다.
+  static let taskCount = 5
   private static let tasksKey = "dayTasks.v1"
 
   static var defaults: UserDefaults {

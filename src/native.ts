@@ -40,7 +40,7 @@ function todayKey(now = new Date()) {
 // 안드로이드 등 네이티브 모듈이 없는 환경에서 쓰는 메모리 저장소
 let fallbackTasks: DayTasks = {
   day: todayKey(),
-  tasks: [0, 1, 2].map((i) => ({ id: `t${i}`, title: '', done: false })),
+  tasks: [0, 1, 2, 3, 4].map((i) => ({ id: `t${i}`, title: '', done: false })),
 };
 let fallbackSession: PomodoroSession | null = null;
 

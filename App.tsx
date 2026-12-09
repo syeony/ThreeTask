@@ -22,7 +22,10 @@ const startSession = TaskBridge.startPomodoro;
 const stopSession = TaskBridge.stopPomodoro;
 
 const ACCENT = '#FF7A45';
-const PLACEHOLDERS = ['예) 빨래하기', '예) 코테 1문제 풀기', '예) 서류 1개 작성하기'];
+const PLACEHOLDERS = ['예) 빨래하기', '예) 코테 1문제 풀기', '예) 서류 1개 작성하기', '하나 더?', '마지막 하나!'];
+/** 기본으로 보이는 칸 수. "할 일 추가"를 누르면 MAX_TASKS까지 늘어난다. */
+const BASE_TASKS = 3;
+const MAX_TASKS = 5;
 
 function formatMs(ms: number) {
   const total = Math.max(0, Math.ceil(ms / 1000));
@@ -45,6 +48,7 @@ function Home() {
   const [phase, setPhase] = useState<Phase>('focus');
   const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [extraRows, setExtraRows] = useState(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refresh = useCallback(async () => {
@@ -86,6 +90,10 @@ function Home() {
   const remaining = session ? session.endAt - now : DURATIONS[phase] * 1000;
   const finished = session != null && remaining <= 0;
   const focusTask = day.tasks.find((t) => t.id === focusTaskId && t.title.trim());
+  // 제목이 있는 마지막 칸까지는 항상 보여주고, 추가 버튼으로 연 칸도 보여준다.
+  const lastFilled = day.tasks.reduce((acc, t, i) => (t.title.trim() ? i + 1 : acc), 0);
+  const rowCount = Math.min(MAX_TASKS, Math.max(BASE_TASKS, lastFilled, BASE_TASKS + extraRows));
+  const rows = day.tasks.slice(0, rowCount);
 
   const onStart = async () => {
     setSession(await startSession(phase, focusTask?.title ?? ''));
@@ -118,7 +126,7 @@ function Home() {
           </Text>
 
           <View style={styles.card}>
-            {day.tasks.map((task, i) => (
+            {rows.map((task, i) => (
               <View key={task.id} style={[styles.row, i > 0 && styles.rowBorder]}>
                 <Pressable
                   hitSlop={10}
@@ -145,8 +153,15 @@ function Home() {
                 />
               </View>
             ))}
+            {rowCount < MAX_TASKS ? (
+              <Pressable style={[styles.row, styles.rowBorder]} onPress={() => setExtraRows(rowCount - BASE_TASKS + 1)}>
+                <Text style={styles.addText}>+ 할 일 추가 ({rowCount}/{MAX_TASKS})</Text>
+              </Pressable>
+            ) : null}
           </View>
-          <Text style={styles.hint}>홈 화면에 ThreeTask 위젯을 추가하면, 위젯에서 바로 체크할 수 있어요.</Text>
+          <Text style={styles.hint}>
+            잠금화면 위젯에는 3개, 홈 화면·오늘 보기 위젯에는 {MAX_TASKS}개까지 보여요.
+          </Text>
 
           <Text style={styles.section}>뽀모도로</Text>
           <View style={[styles.card, styles.timerCard]}>
@@ -232,6 +247,7 @@ const styles = StyleSheet.create({
   checkMark: { color: '#FFF', fontWeight: '800', fontSize: 15 },
   input: { flex: 1, fontSize: 17, color: '#1C1C1E', paddingVertical: 2 },
   inputDone: { color: '#AEAEB2', textDecorationLine: 'line-through' },
+  addText: { color: ACCENT, fontSize: 15, fontWeight: '600', paddingLeft: 38 },
   hint: { color: '#8E8E93', fontSize: 12, marginTop: 8, marginLeft: 4 },
   section: { fontSize: 20, fontWeight: '800', color: '#1C1C1E', marginTop: 32, marginBottom: 12 },
   timerCard: { paddingVertical: 20, alignItems: 'stretch' },
