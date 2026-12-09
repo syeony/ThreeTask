@@ -1,4 +1,3 @@
-import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
@@ -6,6 +5,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -13,8 +13,13 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { DURATIONS, loadSession, startSession, stopSession, type Phase, type PomodoroSession } from './src/pomodoro';
-import { loadTasks, saveTasks, type DayTasks } from './src/taskStore';
+import { DURATIONS, TaskBridge, type DayTasks, type Phase, type PomodoroSession } from './src/native';
+
+const loadTasks = TaskBridge.getTasks;
+const saveTasks = (value: DayTasks) => TaskBridge.saveTasks(value).catch(() => {});
+const loadSession = TaskBridge.getPomodoro;
+const startSession = TaskBridge.startPomodoro;
+const stopSession = TaskBridge.stopPomodoro;
 
 const ACCENT = '#FF7A45';
 const PLACEHOLDERS = ['예) 빨래하기', '예) 코테 1문제 풀기', '예) 서류 1개 작성하기'];
@@ -78,7 +83,7 @@ function Home() {
 
   const filled = day.tasks.filter((t) => t.title.trim());
   const doneCount = filled.filter((t) => t.done).length;
-  const remaining = session ? session.endAt - now : DURATIONS[phase];
+  const remaining = session ? session.endAt - now : DURATIONS[phase] * 1000;
   const finished = session != null && remaining <= 0;
   const focusTask = day.tasks.find((t) => t.id === focusTaskId && t.title.trim());
 
@@ -99,7 +104,7 @@ function Home() {
 
   return (
     <SafeAreaView style={styles.root}>
-      <StatusBar style="dark" />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.date}>{day.day.replace(/-/g, '. ')}</Text>

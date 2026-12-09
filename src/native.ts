@@ -1,0 +1,71 @@
+import { NativeModules, Platform } from 'react-native';
+
+export type Task = { id: string; title: string; done: boolean };
+export type DayTasks = { day: string; tasks: Task[] };
+
+export type Phase = 'focus' | 'break';
+export type PomodoroSession = {
+  phase: Phase;
+  taskTitle: string;
+  /** epoch ms */
+  startAt: number;
+  /** epoch ms */
+  endAt: number;
+};
+
+export const DURATIONS: Record<Phase, number> = {
+  focus: 25 * 60,
+  break: 5 * 60,
+};
+
+type Bridge = {
+  getTasks(): Promise<DayTasks>;
+  saveTasks(value: DayTasks): Promise<void>;
+  getPomodoro(): Promise<PomodoroSession | null>;
+  startPomodoro(phase: Phase, taskTitle: string, durationSeconds: number): Promise<PomodoroSession>;
+  stopPomodoro(): Promise<void>;
+};
+
+/**
+ * iOS 네이티브 모듈(ios/ThreeTask/ThreeTaskBridge.swift).
+ * 할 일은 App Group 저장소에 있어서 위젯과 같은 데이터를 본다.
+ */
+const native: Bridge | undefined = NativeModules.ThreeTaskBridge;
+
+function todayKey(now = new Date()) {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+}
+
+// 안드로이드 등 네이티브 모듈이 없는 환경에서 쓰는 메모리 저장소
+let fallbackTasks: DayTasks = {
+  day: todayKey(),
+  tasks: [0, 1, 2].map((i) => ({ id: `t${i}`, title: '', done: false })),
+};
+let fallbackSession: PomodoroSession | null = null;
+
+export const TaskBridge = {
+  getTasks: (): Promise<DayTasks> => native?.getTasks() ?? Promise.resolve(fallbackTasks),
+  saveTasks: (value: DayTasks): Promise<void> => {
+    if (native) return native.saveTasks(value);
+    fallbackTasks = value;
+    return Promise.resolve();
+  },
+  getPomodoro: (): Promise<PomodoroSession | null> =>
+    native?.getPomodoro() ?? Promise.resolve(fallbackSession),
+  startPomodoro: (phase: Phase, taskTitle: string): Promise<PomodoroSession> => {
+    if (native) return native.startPomodoro(phase, taskTitle, DURATIONS[phase]);
+    const startAt = Date.now();
+    fallbackSession = { phase, taskTitle, startAt, endAt: startAt + DURATIONS[phase] * 1000 };
+    return Promise.resolve(fallbackSession);
+  },
+  stopPomodoro: (): Promise<void> => {
+    if (native) return native.stopPomodoro();
+    fallbackSession = null;
+    return Promise.resolve();
+  },
+};
+
+if (!native && Platform.OS === 'ios') {
+  console.warn('ThreeTaskBridge 네이티브 모듈을 찾지 못했어요. iOS 앱을 다시 빌드해 주세요.');
+}

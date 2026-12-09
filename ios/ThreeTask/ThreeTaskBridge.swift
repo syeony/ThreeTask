@@ -1,0 +1,108 @@
+import ActivityKit
+import Foundation
+import React
+import UserNotifications
+import WidgetKit
+
+/// React Native ↔ iOS 브릿지.
+/// - 할 일: App Group 저장소(SharedStore)를 읽고 쓰고, 위젯을 새로 그린다.
+/// - 뽀모도로: 끝나는 시각을 저장하고, 로컬 알림과 Live Activity를 띄운다.
+@objc(ThreeTaskBridge)
+class ThreeTaskBridge: NSObject {
+  private static let sessionKey = "pomodoroSession.v1"
+  private static let notificationID = "threetask.pomodoro.end"
+
+  @objc static func requiresMainQueueSetup() -> Bool { false }
+
+  // MARK: 할 일
+
+  @objc func getTasks(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+    resolve(Self.toJSONObject(SharedStore.load()))
+  }
+
+  @objc func saveTasks(
+    _ value: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock
+  ) {
+    guard let data = try? JSONSerialization.data(withJSONObject: value),
+          let decoded = try? JSONDecoder().decode(DayTasks.self, from: data)
+    else {
+      reject("invalid_tasks", "할 일 데이터 형식이 올바르지 않아요", nil)
+      return
+    }
+    SharedStore.save(decoded)
+    WidgetCenter.shared.reloadAllTimelines()
+    resolve(nil)
+  }
+
+  // MARK: 뽀모도로
+
+  @objc func getPomodoro(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+    resolve(SharedStore.defaults.dictionary(forKey: Self.sessionKey))
+  }
+
+  @objc func startPomodoro(
+    _ phase: String, taskTitle: String, durationSeconds: Double,
+    resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    endEverything()
+
+    let startAt = Date()
+    let endAt = startAt.addingTimeInterval(durationSeconds)
+    let session: [String: Any] = [
+      "phase": phase,
+      "taskTitle": taskTitle,
+      "startAt": startAt.timeIntervalSince1970 * 1000,
+      "endAt": endAt.timeIntervalSince1970 * 1000,
+    ]
+    SharedStore.defaults.set(session, forKey: Self.sessionKey)
+
+    scheduleNotification(phase: phase, at: endAt)
+
+    if ActivityAuthorizationInfo().areActivitiesEnabled {
+      let state = PomodoroAttributes.ContentState(
+        phase: phase, taskTitle: taskTitle, startAt: startAt, endAt: endAt)
+      _ = try? Activity.request(
+        attributes: PomodoroAttributes(),
+        content: ActivityContent(state: state, staleDate: endAt),
+        pushType: nil)
+    }
+
+    resolve(session)
+  }
+
+  @objc func stopPomodoro(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+    endEverything()
+    resolve(nil)
+  }
+
+  // MARK: 내부
+
+  private func endEverything() {
+    SharedStore.defaults.removeObject(forKey: Self.sessionKey)
+    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.notificationID])
+    Task {
+      for activity in Activity<PomodoroAttributes>.activities {
+        await activity.end(nil, dismissalPolicy: .immediate)
+      }
+    }
+  }
+
+  private func scheduleNotification(phase: String, at date: Date) {
+    let center = UNUserNotificationCenter.current()
+    center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+      guard granted else { return }
+      let content = UNMutableNotificationContent()
+      content.title = phase == "focus" ? "집중 끝! 🎉" : "쉬는 시간 끝"
+      content.body = phase == "focus" ? "5분만 쉬었다가 다시 해봐요." : "다시 한 번 집중해볼까요?"
+      content.sound = .default
+      let interval = max(1, date.timeIntervalSinceNow)
+      let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+      center.add(UNNotificationRequest(identifier: Self.notificationID, content: content, trigger: trigger))
+    }
+  }
+
+  private static func toJSONObject<T: Encodable>(_ value: T) -> Any? {
+    guard let data = try? JSONEncoder().encode(value) else { return nil }
+    return try? JSONSerialization.jsonObject(with: data)
+  }
+}
