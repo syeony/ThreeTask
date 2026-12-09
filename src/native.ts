@@ -24,6 +24,8 @@ type Bridge = {
   getPomodoro(): Promise<PomodoroSession | null>;
   startPomodoro(phase: Phase, taskTitle: string, durationSeconds: number): Promise<PomodoroSession>;
   stopPomodoro(): Promise<void>;
+  getSetting(key: string): Promise<string | null>;
+  setSetting(key: string, value: string): Promise<void>;
 };
 
 /**
@@ -43,6 +45,7 @@ let fallbackTasks: DayTasks = {
   tasks: [0, 1, 2, 3, 4].map((i) => ({ id: `t${i}`, title: '', done: false })),
 };
 let fallbackSession: PomodoroSession | null = null;
+const fallbackSettings: Record<string, string> = {};
 
 export const TaskBridge = {
   getTasks: (): Promise<DayTasks> => native?.getTasks() ?? Promise.resolve(fallbackTasks),
@@ -62,6 +65,13 @@ export const TaskBridge = {
   stopPomodoro: (): Promise<void> => {
     if (native) return native.stopPomodoro();
     fallbackSession = null;
+    return Promise.resolve();
+  },
+  getSetting: (key: string): Promise<string | null> =>
+    native?.getSetting(key) ?? Promise.resolve(fallbackSettings[key] ?? null),
+  setSetting: (key: string, value: string): Promise<void> => {
+    if (native) return native.setSetting(key, value);
+    fallbackSettings[key] = value;
     return Promise.resolve();
   },
 };

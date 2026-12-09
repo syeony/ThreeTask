@@ -34,6 +34,22 @@ class ThreeTaskBridge: NSObject {
     resolve(nil)
   }
 
+  // MARK: 설정 (타이머 디자인 등, 문자열 값)
+
+  @objc func getSetting(
+    _ key: String, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock
+  ) {
+    resolve(SharedStore.defaults.string(forKey: "setting.\(key)"))
+  }
+
+  @objc func setSetting(
+    _ key: String, value: String,
+    resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock
+  ) {
+    SharedStore.defaults.set(value, forKey: "setting.\(key)")
+    resolve(nil)
+  }
+
   // MARK: 뽀모도로
 
   @objc func getPomodoro(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
