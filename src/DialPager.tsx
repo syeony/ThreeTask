@@ -8,7 +8,8 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 
-import { TIMER_STYLES, TimerDial, type TimerStyle } from './TimerDial';
+import { BIG_BACKGROUND, BigClock } from './BigClock';
+import { TIMER_STYLES, TimerDial, isBigStyle, type TimerStyle } from './TimerDial';
 
 type Props = {
   value: TimerStyle;
@@ -17,6 +18,8 @@ type Props = {
   horizontal: boolean;
   progress: number;
   label: string;
+  /** 큰 숫자 디자인에 쓰는 'MM:SS' */
+  digits: string;
   accent: string;
 };
 
@@ -25,7 +28,7 @@ const N = TIMER_STYLES.length;
 const PAGES: TimerStyle[] = [TIMER_STYLES[N - 1], ...TIMER_STYLES, TIMER_STYLES[0]];
 
 /** 타이머 하나가 한 페이지. 넘기면 그 디자인으로 바뀌고, 끝과 처음이 이어져 있다. */
-export function DialPager({ value, onChange, horizontal, progress, label, accent }: Props) {
+export function DialPager({ value, onChange, horizontal, progress, label, digits, accent }: Props) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const index = Math.max(0, TIMER_STYLES.indexOf(value));
@@ -58,15 +61,24 @@ export function DialPager({ value, onChange, horizontal, progress, label, accent
           contentOffset={at(index + 1)}
           onMomentumScrollEnd={onEnd}>
           {PAGES.map((v, i) => (
-            <View key={`${v}-${i}`} style={[styles.page, { width: box.w, height: box.h }]}>
-              <TimerDial variant={v} progress={progress} label={label} size={dialSize} accent={accent} />
+            <View
+              key={`${v}-${i}`}
+              style={[styles.page, { width: box.w, height: box.h }, isBigStyle(v) && { backgroundColor: BIG_BACKGROUND }]}>
+              {isBigStyle(v) ? (
+                <BigClock variant={v} text={digits} width={box.w} height={box.h - 24} />
+              ) : (
+                <TimerDial variant={v} progress={progress} label={label} size={dialSize} accent={accent} />
+              )}
             </View>
           ))}
         </ScrollView>
       ) : null}
       <View style={[styles.dots, horizontal ? styles.dotsRow : styles.dotsCol]} pointerEvents="none">
         {TIMER_STYLES.map((v, i) => (
-          <View key={v} style={[styles.dot, i === index && { backgroundColor: accent }]} />
+          <View
+            key={v}
+            style={[styles.dot, isBigStyle(value) && styles.dotDark, i === index && { backgroundColor: accent }]}
+          />
         ))}
       </View>
     </View>
@@ -80,4 +92,5 @@ const styles = StyleSheet.create({
   dotsRow: { bottom: 4, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center' },
   dotsCol: { right: 10, top: 0, bottom: 0, justifyContent: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#D1D1D6' },
+  dotDark: { backgroundColor: '#3A3A3C' },
 });

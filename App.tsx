@@ -8,6 +8,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StatusBar,
   StyleSheet,
   Text,
@@ -22,7 +23,7 @@ import { Calendar } from './src/Calendar';
 import { DialPager } from './src/DialPager';
 import { GRASS_COLORS, Grass, type GrassColor } from './src/Grass';
 import { TaskBridge, todayKey, type DayTasks, type History, type PomodoroSession } from './src/native';
-import { TIMER_STYLES, type TimerStyle } from './src/TimerDial';
+import { TIMER_STYLES, isBigStyle, type TimerStyle } from './src/TimerDial';
 
 type Tab = 'tasks' | 'timer';
 
@@ -99,6 +100,7 @@ function Home() {
   const [paused, setPaused] = useState<Paused | null>(null);
   const [tasksHidden, setTasksHidden] = useState(false);
   const [paneWidth, setPaneWidth] = useState(0);
+  const hideScroll = useRef<ScrollViewInstance>(null);
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
   const insets = useSafeAreaInsets();
@@ -229,6 +231,9 @@ function Home() {
   const shownTotal = session ? totalMs : paused ? paused.totalMs : minutes * 60_000;
   const progress = session || paused ? Math.max(0, remaining) / shownTotal : 1;
   const timerLabel = finished ? '끝!' : formatMs(remaining);
+  // 큰 숫자 디자인은 화면을 검정으로 채운다.
+  const dark = isBigStyle(timerStyle);
+  const darkScreen = dark && (landscape || tab === 'timer');
 
   const chooseStyle = (next: TimerStyle) => {
     setTimerStyle(next);
@@ -340,15 +345,15 @@ function Home() {
           </Pressable>
         )}
         {session || paused ? (
-          <Pressable style={[styles.round, styles.roundGhost]} onPress={onStop}>
-            <TimerIcon name="stop" color="#3A3A3C" />
+          <Pressable style={[styles.round, styles.roundGhost, dark && styles.ghostDark]} onPress={onStop}>
+            <TimerIcon name="stop" color={dark ? '#FFF' : '#3A3A3C'} />
           </Pressable>
         ) : (
           <Pressable
             disabled={!canExtend}
-            style={[styles.round, styles.roundGhost, !canExtend && { opacity: 0.35 }]}
+            style={[styles.round, styles.roundGhost, dark && styles.ghostDark, !canExtend && { opacity: 0.35 }]}
             onPress={extend}>
-            <Text style={styles.roundText}>+{STEP_MINUTES}</Text>
+            <Text style={[styles.roundText, dark && styles.textOnDark]}>+{STEP_MINUTES}</Text>
           </Pressable>
         )}
       </View>
@@ -358,6 +363,7 @@ function Home() {
         horizontal={false}
         progress={progress}
         label={timerLabel}
+        digits={formatMs(remaining)}
         accent={accent}
       />
     </View>
@@ -371,6 +377,7 @@ function Home() {
         horizontal
         progress={progress}
         label={timerLabel}
+        digits={formatMs(remaining)}
         accent={accent}
       />
       <View style={styles.buttonRow}>
@@ -390,8 +397,8 @@ function Home() {
           </Pressable>
         )}
         {session || paused ? (
-          <Pressable style={styles.secondary} onPress={onStop}>
-            <Text style={styles.secondaryText}>그만하기</Text>
+          <Pressable style={[styles.secondary, dark && styles.ghostDark]} onPress={onStop}>
+            <Text style={[styles.secondaryText, dark && styles.textOnDark]}>그만하기</Text>
           </Pressable>
         ) : null}
       </View>
@@ -423,8 +430,8 @@ function Home() {
 
   return (
     // 세로일 땐 탭 바가 홈 인디케이터 아래까지 깔리도록 아래 여백은 탭 바가 직접 챙긴다.
-    <SafeAreaView style={styles.root} edges={landscape ? ['top', 'bottom', 'left', 'right'] : ['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView style={[styles.root, darkScreen && styles.rootDark]} edges={landscape ? ['top', 'bottom', 'left', 'right'] : ['top', 'left', 'right']}>
+      <StatusBar barStyle={darkScreen ? 'light-content' : 'dark-content'} />
       {landscape ? (
         // 가로: 탭 없이 왼쪽 뽀모도로, 오른쪽 할 일
         <View style={styles.split}>
@@ -437,11 +444,13 @@ function Home() {
             <>
               <View style={styles.splitDivider} />
               {/* 할 일 글자 위에서 밀어도 되도록 네이티브 가로 스크롤로 민다: [빈 칸][할 일] 중 할 일에서 시작 */}
-              <View style={{ flex: 1 }} onLayout={(e) => setPaneWidth(e.nativeEvent.layout.width)}>
+              <View style={styles.tasksPane} onLayout={(e) => setPaneWidth(e.nativeEvent.layout.width)}>
                 {paneWidth > 0 ? (
                   <ScrollView
+                    ref={hideScroll}
                     horizontal
                     pagingEnabled
+                    onContentSizeChange={() => hideScroll.current?.scrollTo({ x: paneWidth, animated: false })}
                     bounces={false}
                     showsHorizontalScrollIndicator={false}
                     contentOffset={{ x: paneWidth, y: 0 }}
@@ -459,10 +468,10 @@ function Home() {
       ) : (
         <>
           <View style={{ flex: 1 }}>{tab === 'tasks' ? renderTasks() : renderTimer()}</View>
-          <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+          <View style={[styles.tabBar, darkScreen && styles.tabBarDark, { paddingBottom: Math.max(insets.bottom, 8) }]}>
             {(['tasks', 'timer'] as Tab[]).map((t) => {
               const on = tab === t;
-              const color = on ? accent : '#A1A1A6';
+              const color = on ? accent : darkScreen ? '#636366' : '#A1A1A6';
               return (
                 <Pressable key={t} style={styles.tabItem} onPress={() => setTab(t)}>
                   <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2}>
@@ -524,7 +533,12 @@ const styles = StyleSheet.create({
   round: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
   roundGhost: { backgroundColor: '#F2F2F7' },
   roundText: { fontSize: 17, fontWeight: '800', color: '#3A3A3C' },
-  timerPane: { flex: 1, paddingHorizontal: 20, paddingBottom: 20 },
+  timerPane: { flex: 1, paddingBottom: 20 },
+  tasksPane: { flex: 1, backgroundColor: '#FFF' },
+  rootDark: { backgroundColor: '#000' },
+  tabBarDark: { backgroundColor: '#000', borderTopColor: '#1C1C1E' },
+  ghostDark: { backgroundColor: '#1C1C1E' },
+  textOnDark: { color: '#FFF' },
   split: { flex: 1, flexDirection: 'row' },
   splitDivider: { width: StyleSheet.hairlineWidth, backgroundColor: '#E5E5EA', marginVertical: 20 },
   tabBar: {
@@ -541,7 +555,7 @@ const styles = StyleSheet.create({
   extendText: { fontSize: 14, color: '#8E8E93', textDecorationLine: 'underline' },
   handleArea: { width: 28, alignItems: 'center', justifyContent: 'center' },
   handle: { width: 5, height: 56, borderRadius: 3, opacity: 0.5 },
-  buttonRow: { flexDirection: 'row', gap: 10, marginTop: 16 },
+  buttonRow: { flexDirection: 'row', gap: 10, marginTop: 16, marginHorizontal: 20 },
   primary: { flex: 1, borderRadius: 14, paddingVertical: 15, alignItems: 'center' },
   primaryText: { color: '#FFF', fontSize: 17, fontWeight: '700' },
   secondary: { flex: 1, backgroundColor: '#F2F2F7', borderRadius: 14, paddingVertical: 15, alignItems: 'center' },

@@ -15,6 +15,7 @@
 		2E05322F32AB9215FCD604A1 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25F3B77FA77B42BB8876B876 /* SharedStore.swift */; };
 		31F0E003AB378D351A6AAF18 /* ThreeTaskWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CBCB89ADEDFE6EDB9E1A53B5 /* ThreeTaskWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		36EA7382991770FC99F66764 /* PomodoroAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EAF8FEBCDC86D80AE54D387 /* PomodoroAttributes.swift */; };
+		38BBB7BDA08A924D033B3388 /* Nunito-Black.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CEEFB71A333E345CD1BCE582 /* Nunito-Black.ttf */; };
 		40C2333B81F114BB62F457C8 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 32B6C1A210AB22EBD14A134F /* WidgetKit.framework */; };
 		44A80E9F55E4206244E5BD89 /* ToggleTaskIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE446E93B233670075DB9DFA /* ToggleTaskIntent.swift */; };
 		5851482025E722DC15565A9F /* ThreeTaskWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 609783078BAF56277A4E7048 /* ThreeTaskWidget.swift */; };
@@ -80,6 +81,7 @@
 		C20A0EA9CF58E86C29D439DF /* ThreeTaskWidgetBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ThreeTaskWidgetBundle.swift; sourceTree = "<group>"; };
 		CB4943E1F59CCB9DD05E54DB /* PomodoroLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PomodoroLiveActivity.swift; sourceTree = "<group>"; };
 		CBCB89ADEDFE6EDB9E1A53B5 /* ThreeTaskWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ThreeTaskWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CEEFB71A333E345CD1BCE582 /* Nunito-Black.ttf */ = {isa = PBXFileReference; includeInIndex = 1; path = "Nunito-Black.ttf"; sourceTree = "<group>"; };
 		E158F6D0D8D202DF72741E61 /* ThreeTaskBridge.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = ThreeTaskBridge.m; path = ThreeTask/ThreeTaskBridge.m; sourceTree = "<group>"; };
 		E32DB2AF121CBF93FBBBEC2E /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/SwiftUI.framework; sourceTree = DEVELOPER_DIR; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
@@ -120,8 +122,18 @@
 				0FFEE8350A92AB2D65307761 /* ThreeTaskBridge.swift */,
 				E158F6D0D8D202DF72741E61 /* ThreeTaskBridge.m */,
 				A526FBDAF03428FC0159963F /* ThreeTask.entitlements */,
+				144837D70D2B00EB4E8A35EF /* Fonts */,
 			);
 			name = ThreeTask;
+			sourceTree = "<group>";
+		};
+		144837D70D2B00EB4E8A35EF /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				CEEFB71A333E345CD1BCE582 /* Nunito-Black.ttf */,
+			);
+			name = Fonts;
+			path = ThreeTask/Fonts;
 			sourceTree = "<group>";
 		};
 		2D16E6871FA4F8E400B85C8A /* Frameworks */ = {
@@ -299,6 +311,7 @@
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				11D6F99F2A7114133B0E995E /* PrivacyInfo.xcprivacy in Resources */,
+				38BBB7BDA08A924D033B3388 /* Nunito-Black.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

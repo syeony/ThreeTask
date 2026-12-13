@@ -2,7 +2,7 @@ import { useId } from 'react';
 import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, Path, Text as SvgText } from 'react-native-svg';
 
 /** 사용자가 고를 수 있는 원형 타이머 디자인. */
-export const TIMER_STYLES = ['ring', 'disk', 'tomato', 'ticks', 'sunset', 'water'] as const;
+export const TIMER_STYLES = ['ring', 'disk', 'tomato', 'ticks', 'sunset', 'water', 'bigBlue', 'bigTomato'] as const;
 export type TimerStyle = (typeof TIMER_STYLES)[number];
 
 export const TIMER_STYLE_NAMES: Record<TimerStyle, string> = {
@@ -12,7 +12,14 @@ export const TIMER_STYLE_NAMES: Record<TimerStyle, string> = {
   ticks: '눈금',
   sunset: '노을',
   water: '물',
+  bigBlue: '큰 숫자 파랑',
+  bigTomato: '큰 숫자 토마토',
 };
+
+/** 화면을 검정으로 꽉 채우는 큰 숫자 디자인인지 (BigClock이 그린다) */
+export function isBigStyle(v: TimerStyle): v is 'bigBlue' | 'bigTomato' {
+  return v === 'bigBlue' || v === 'bigTomato';
+}
 
 type Props = {
   variant: TimerStyle;
