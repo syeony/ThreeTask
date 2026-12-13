@@ -30,6 +30,8 @@ type Props = {
   size: number;
   /** 링, 눈금 디자인의 포인트색 */
   accent?: string;
+  /** 다크 모드(검정 배경)면 바깥 글자·눈금을 밝게 그린다 */
+  dark?: boolean;
 };
 
 /** 기본 포인트색: 토마토 빨강 */
@@ -42,13 +44,14 @@ function polar(r: number, deg: number, cy = CX) {
   return { x: CX + r * Math.sin(a), y: cy - r * Math.cos(a) };
 }
 
-export function TimerDial({ variant, progress, label, size, accent = ACCENT }: Props) {
+export function TimerDial({ variant, progress, label, size, accent = ACCENT, dark = false }: Props) {
+  const ink = dark ? '#F2F2F7' : undefined;
   const p = Math.min(1, Math.max(0, progress));
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
     <Svg width={size} height={size} viewBox="0 0 200 200">
-      {variant === 'ring' && <Ring p={p} label={label} accent={accent} />}
-      {variant === 'disk' && <Disk p={p} label={label} />}
+      {variant === 'ring' && <Ring p={p} label={label} accent={accent} ink={ink} />}
+      {variant === 'disk' && <Disk p={p} label={label} ink={ink} />}
       {variant === 'tomato' && <Tomato p={p} label={label} />}
       {variant === 'ticks' && <Ticks p={p} label={label} accent={accent} />}
       {variant === 'sunset' && <Sunset p={p} label={label} />}
@@ -57,7 +60,7 @@ export function TimerDial({ variant, progress, label, size, accent = ACCENT }: P
   );
 }
 
-type Part = { p: number; label?: string; accent?: string };
+type Part = { p: number; label?: string; accent?: string; ink?: string };
 
 function Label({ text, y, size, color }: { text?: string; y: number; size: number; color: string }) {
   if (!text) return null;
@@ -78,24 +81,24 @@ function arc(r: number, p: number, cy = CX) {
   };
 }
 
-function Ring({ p, label, accent = ACCENT }: Part) {
+function Ring({ p, label, accent = ACCENT, ink = '#2B1A12' }: Part) {
   return (
     <>
       <Circle cx={CX} cy={CX} r={80} fill="none" stroke={accent} strokeOpacity={0.16} strokeWidth={12} />
       {p > 0 && (
         <Circle cx={CX} cy={CX} r={80} fill="none" stroke={accent} strokeWidth={12} strokeLinecap="round" {...arc(80, p)} />
       )}
-      <Label text={label} y={114} size={38} color="#2B1A12" />
+      <Label text={label} y={114} size={38} color={ink} />
     </>
   );
 }
 
-function Disk({ p, label }: Part) {
+function Disk({ p, label, ink = '#2B2B2B' }: Part) {
   const r = 78;
   const end = polar(r, 360 * p);
   return (
     <>
-      <G stroke="#2B2B2B" strokeWidth={3} strokeLinecap="round">
+      <G stroke={ink} strokeWidth={3} strokeLinecap="round">
         <Line x1={100} y1={4} x2={100} y2={14} />
         <Line x1={196} y1={100} x2={186} y2={100} />
         <Line x1={100} y1={196} x2={100} y2={186} />

@@ -18,7 +18,8 @@ export type GrassColor = keyof typeof GRASS_COLORS;
 const CELL = 12;
 const GAP = 3;
 const STEP = CELL + GAP;
-const EMPTY = '#EBEDF0';
+const EMPTY_LIGHT = '#EBEDF0';
+const EMPTY_DARK = '#2C2C2E';
 const LEVEL_ALPHA = ['', '55', '8C', 'C4', 'FF'];
 
 /** 완료한 할 일 수 → 진하기 0~4 */
@@ -31,12 +32,14 @@ type Props = {
   today: string;
   color: GrassColor;
   onColorChange(c: GrassColor): void;
+  dark?: boolean;
 };
 
 /**
  * 1년치 잔디. [잔디심기]를 누른 날만, 그날 완료한 할 일 수만큼 진하게 칠한다.
  */
-export function Grass({ history, today, color, onColorChange }: Props) {
+export function Grass({ history, today, color, onColorChange, dark = false }: Props) {
+  const EMPTY = dark ? EMPTY_DARK : EMPTY_LIGHT;
   const thisYear = Number(today.slice(0, 4));
   const [year, setYear] = useState(thisYear);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -79,7 +82,7 @@ export function Grass({ history, today, color, onColorChange }: Props) {
   return (
     <View>
       <View style={styles.header}>
-        <Text style={styles.title}>
+        <Text style={[styles.title, dark && styles.inkDark]}>
           {year}년 잔디 <Text style={styles.count}>{plantedCount}일</Text>
         </Text>
         <View style={styles.arrows}>
@@ -87,7 +90,7 @@ export function Grass({ history, today, color, onColorChange }: Props) {
             <Text style={[styles.arrow, { color: base }]}>‹</Text>
           </Pressable>
           <Pressable hitSlop={10} disabled={year >= thisYear} onPress={() => setYear(year + 1)}>
-            <Text style={[styles.arrow, { color: year >= thisYear ? '#D1D1D6' : base }]}>›</Text>
+            <Text style={[styles.arrow, { color: year >= thisYear ? (dark ? '#3A3A3C' : '#D1D1D6') : base }]}>›</Text>
           </Pressable>
         </View>
       </View>
@@ -134,7 +137,13 @@ export function Grass({ history, today, color, onColorChange }: Props) {
               key={c}
               hitSlop={6}
               onPress={() => onColorChange(c)}
-              style={[styles.swatch, { backgroundColor: GRASS_COLORS[c] }, c === color && styles.swatchOn]}
+              style={[
+                styles.swatch,
+                { backgroundColor: GRASS_COLORS[c] },
+                dark && styles.swatchDark,
+                c === color && styles.swatchOn,
+                c === color && dark && styles.swatchDark,
+              ]}
             />
           ))}
         </View>
@@ -152,6 +161,8 @@ export function Grass({ history, today, color, onColorChange }: Props) {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  inkDark: { color: '#F2F2F7' },
+  swatchDark: { borderColor: '#000' },
   title: { fontSize: 18, fontWeight: '800', color: '#1C1C1E' },
   count: { fontSize: 15, fontWeight: '600', color: '#8E8E93' },
   arrows: { flexDirection: 'row', gap: 22, paddingRight: 6 },

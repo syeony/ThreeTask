@@ -3,6 +3,7 @@ import {
   Animated,
   AppState,
   LayoutAnimation,
+  Modal,
   PanResponder,
   KeyboardAvoidingView,
   Platform,
@@ -11,6 +12,7 @@ import {
   type ScrollViewInstance,
   StatusBar,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   useWindowDimensions,
@@ -34,6 +36,16 @@ const STEP_MINUTES = 30;
 const MAX_MINUTES = 180;
 /** 심은 뒤 [다시 파내기] 버튼의 흙색 */
 const SOIL = '#8B5E3C';
+
+/** 설정 톱니바퀴 아이콘 */
+function GearIcon({ color }: { color: string }) {
+  return (
+    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Circle cx={12} cy={12} r={3} />
+      <Path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </Svg>
+  );
+}
 
 type IconName = 'play' | 'pause' | 'stop' | 'replay';
 /** 가로 모드의 동그란 타이머 버튼 아이콘 */
@@ -94,6 +106,8 @@ function Home() {
   const [extraRows, setExtraRows] = useState(0);
   const [tab, setTab] = useState<Tab>('tasks');
   const [timerStyle, setTimerStyle] = useState<TimerStyle>('ring');
+  const [darkMode, setDarkMode] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [grassColor, setGrassColor] = useState<GrassColor>('red');
   const [minutes, setMinutes] = useState(STEP_MINUTES);
   const [totalMs, setTotalMs] = useState(STEP_MINUTES * 60_000);
@@ -120,7 +134,7 @@ function Home() {
 
   const refresh = useCallback(async () => {
     await flush();
-    const [d, h, s, style, grass, total, pausedJson] = await Promise.all([
+    const [d, h, s, style, grass, total, pausedJson, darkSetting] = await Promise.all([
       TaskBridge.getDay(selectedRef.current),
       TaskBridge.getHistory(),
       TaskBridge.getPomodoro(),
@@ -128,7 +142,9 @@ function Home() {
       TaskBridge.getSetting('themeColor').catch(() => null),
       TaskBridge.getSetting('timerTotal').catch(() => null),
       TaskBridge.getSetting('timerPaused').catch(() => null),
+      TaskBridge.getSetting('darkMode').catch(() => null),
     ]);
+    setDarkMode(darkSetting === '1');
     setToday(todayKey());
     setDay(d);
     setHistory(h);
@@ -231,9 +247,15 @@ function Home() {
   const shownTotal = session ? totalMs : paused ? paused.totalMs : minutes * 60_000;
   const progress = session || paused ? Math.max(0, remaining) / shownTotal : 1;
   const timerLabel = finished ? '끝!' : formatMs(remaining);
-  // 큰 숫자 디자인은 화면을 검정으로 채운다.
-  const dark = isBigStyle(timerStyle);
-  const darkScreen = dark && (landscape || tab === 'timer');
+  // 큰 숫자 디자인은 타이머 화면을 검정으로 채우고, 다크 모드는 앱 전체를 검정으로 바꾼다.
+  const bigDark = isBigStyle(timerStyle);
+  const dark = bigDark || darkMode;
+  const darkScreen = darkMode || (bigDark && (landscape || tab === 'timer'));
+  const ink = darkMode ? styles.inkDark : null;
+  const toggleDark = (on: boolean) => {
+    setDarkMode(on);
+    TaskBridge.setSetting('darkMode', on ? '1' : '0').catch(() => {});
+  };
 
   const chooseStyle = (next: TimerStyle) => {
     setTimerStyle(next);
@@ -257,17 +279,22 @@ function Home() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.dateRow}>
-          <Text style={styles.date}>{formatDay(day.day)}</Text>
-          {day.day !== today ? (
-            <Pressable hitSlop={8} onPress={() => selectDay(today)}>
-              <Text style={[styles.todayLink, { color: accent }]}>오늘로</Text>
+          <Text style={[styles.date, ink]}>{formatDay(day.day)}</Text>
+          <View style={styles.headerRight}>
+            {day.day !== today ? (
+              <Pressable hitSlop={8} onPress={() => selectDay(today)}>
+                <Text style={[styles.todayLink, { color: accent }]}>오늘로</Text>
+              </Pressable>
+            ) : null}
+            <Pressable hitSlop={10} onPress={() => setSettingsOpen(true)} accessibilityLabel="설정">
+              <GearIcon color={darkMode ? '#8E8E93' : '#A1A1A6'} />
             </Pressable>
-          ) : null}
+          </View>
         </View>
 
-        <View style={styles.card}>
+        <View style={[styles.card, darkMode && styles.cardDark]}>
           {rows.map((task, i) => (
-            <View key={task.id} style={[styles.row, i > 0 && styles.rowBorder]}>
+            <View key={task.id} style={[styles.row, i > 0 && styles.rowBorder, i > 0 && darkMode && styles.borderDark]}>
               <Pressable
                 hitSlop={10}
                 disabled={!task.title.trim()}
@@ -276,6 +303,7 @@ function Home() {
                 }
                 style={[
                   styles.check,
+                  darkMode && styles.checkDark,
                   task.done && { backgroundColor: accent, borderColor: accent },
                   !task.title.trim() && { opacity: 0.3 },
                 ]}>
@@ -284,7 +312,7 @@ function Home() {
               <TextInput
                 value={task.title}
                 placeholder={PLACEHOLDERS[i]}
-                placeholderTextColor="#B8B8BE"
+                placeholderTextColor={darkMode ? '#5A5A5F' : '#B8B8BE'}
                 maxLength={30}
                 returnKeyType="done"
                 onChangeText={(text) =>
@@ -293,12 +321,12 @@ function Home() {
                     true
                   )
                 }
-                style={[styles.input, task.done && styles.inputDone]}
+                style={[styles.input, ink, task.done && styles.inputDone, task.done && darkMode && styles.inputDoneDark]}
               />
             </View>
           ))}
           {rowCount < MAX_TASKS ? (
-            <Pressable style={[styles.row, styles.rowBorder]} onPress={() => setExtraRows(rowCount - BASE_TASKS + 1)}>
+            <Pressable style={[styles.row, styles.rowBorder, darkMode && styles.borderDark]} onPress={() => setExtraRows(rowCount - BASE_TASKS + 1)}>
               <Text style={[styles.addText, { color: accent }]}>+ 할 일 추가 ({rowCount}/{MAX_TASKS})</Text>
             </Pressable>
           ) : null}
@@ -312,11 +340,11 @@ function Home() {
         </Pressable>
 
         <View style={styles.block}>
-          <Calendar selected={day.day} today={today} marked={marked} accent={accent} onSelect={selectDay} />
+          <Calendar selected={day.day} today={today} marked={marked} accent={accent} dark={darkMode} onSelect={selectDay} />
         </View>
 
         <View style={styles.block}>
-          <Grass history={history} today={today} color={grassColor} onColorChange={chooseGrass} />
+          <Grass history={history} today={today} color={grassColor} onColorChange={chooseGrass} dark={darkMode} />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -364,6 +392,7 @@ function Home() {
         progress={progress}
         label={timerLabel}
         digits={formatMs(remaining)}
+        dark={darkMode}
         accent={accent}
       />
     </View>
@@ -378,6 +407,7 @@ function Home() {
         progress={progress}
         label={timerLabel}
         digits={formatMs(remaining)}
+        dark={darkMode}
         accent={accent}
       />
       <View style={styles.buttonRow}>
@@ -442,9 +472,9 @@ function Home() {
             </Animated.View>
           ) : (
             <>
-              <View style={styles.splitDivider} />
+              <View style={[styles.splitDivider, darkMode && styles.dividerDark]} />
               {/* 할 일 글자 위에서 밀어도 되도록 네이티브 가로 스크롤로 민다: [빈 칸][할 일] 중 할 일에서 시작 */}
-              <View style={styles.tasksPane} onLayout={(e) => setPaneWidth(e.nativeEvent.layout.width)}>
+              <View style={[styles.tasksPane, darkMode && styles.rootDark]} onLayout={(e) => setPaneWidth(e.nativeEvent.layout.width)}>
                 {paneWidth > 0 ? (
                   <ScrollView
                     ref={hideScroll}
@@ -499,6 +529,17 @@ function Home() {
           </View>
         </>
       )}
+      <Modal visible={settingsOpen} transparent animationType="fade" onRequestClose={() => setSettingsOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setSettingsOpen(false)}>
+          <Pressable style={[styles.sheet, darkMode && styles.sheetDark]} onPress={() => {}}>
+            <Text style={[styles.sheetTitle, ink]}>설정</Text>
+            <View style={styles.settingRow}>
+              <Text style={[styles.settingLabel, ink]}>다크 모드</Text>
+              <Switch value={darkMode} onValueChange={toggleDark} trackColor={{ true: accent, false: undefined }} />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -506,7 +547,20 @@ function Home() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFF' },
   content: { padding: 20, paddingBottom: 60 },
-  dateRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 8, marginBottom: 14 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  inkDark: { color: '#F2F2F7' },
+  cardDark: { backgroundColor: '#1C1C1E', borderColor: '#2C2C2E' },
+  borderDark: { borderTopColor: '#2C2C2E' },
+  checkDark: { borderColor: '#48484A' },
+  inputDoneDark: { color: '#636366' },
+  dividerDark: { backgroundColor: '#2C2C2E' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 24, paddingBottom: 44 },
+  sheetDark: { backgroundColor: '#1C1C1E' },
+  sheetTitle: { fontSize: 20, fontWeight: '800', color: '#1C1C1E', marginBottom: 18 },
+  settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  settingLabel: { fontSize: 17, color: '#1C1C1E' },
+  dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, marginBottom: 14 },
   date: { fontSize: 24, fontWeight: '800', color: '#1C1C1E' },
   todayLink: { fontSize: 15, fontWeight: '700' },
   card: { backgroundColor: '#FFF', borderRadius: 18, paddingHorizontal: 16, borderWidth: 1, borderColor: '#EDEDF0' },

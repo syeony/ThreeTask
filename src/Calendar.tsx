@@ -15,11 +15,13 @@ type Props = {
   /** 할 일이 적혀 있는 날짜 (점으로 표시) */
   marked: Set<string>;
   accent: string;
+  dark?: boolean;
   onSelect(day: string): void;
 };
 
 /** 한 달씩 넘겨 보는 달력. 날짜를 누르면 그날 할 일을 연다. */
-export function Calendar({ selected, today, marked, accent, onSelect }: Props) {
+export function Calendar({ selected, today, marked, accent, dark = false, onSelect }: Props) {
+  const ink = dark ? styles.inkDark : null;
   const [sy, sm] = selected.split('-').map(Number);
   const [month, setMonth] = useState({ y: sy, m: sm - 1 });
 
@@ -43,7 +45,7 @@ export function Calendar({ selected, today, marked, accent, onSelect }: Props) {
   return (
     <View>
       <View style={styles.header}>
-        <Text style={styles.month}>
+        <Text style={[styles.month, ink]}>
           {month.y}년 {month.m + 1}월
         </Text>
         <View style={styles.arrows}>
@@ -72,13 +74,14 @@ export function Calendar({ selected, today, marked, accent, onSelect }: Props) {
                 <Text
                   style={[
                     styles.dayText,
+                    ink,
                     isToday && { color: accent, fontWeight: '800' },
                     isSel && { color: '#FFF', fontWeight: '800' },
                   ]}>
                   {d}
                 </Text>
               </View>
-              <View style={[styles.dot, marked.has(key) && { backgroundColor: isSel ? accent : '#C7C7CC' }]} />
+              <View style={[styles.dot, marked.has(key) && { backgroundColor: isSel ? accent : dark ? '#636366' : '#C7C7CC' }]} />
             </Pressable>
           );
         })}
@@ -97,5 +100,6 @@ const styles = StyleSheet.create({
   weekday: { fontSize: 12, color: '#8E8E93', fontWeight: '600', paddingBottom: 4 },
   dayCircle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   dayText: { fontSize: 16, color: '#1C1C1E' },
+  inkDark: { color: '#F2F2F7' },
   dot: { width: 5, height: 5, borderRadius: 3, marginTop: 2 },
 });

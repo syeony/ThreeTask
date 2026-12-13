@@ -21,6 +21,8 @@ type Props = {
   /** 큰 숫자 디자인에 쓰는 'MM:SS' */
   digits: string;
   accent: string;
+  /** 다크 모드 */
+  dark?: boolean;
 };
 
 const N = TIMER_STYLES.length;
@@ -28,7 +30,7 @@ const N = TIMER_STYLES.length;
 const PAGES: TimerStyle[] = [TIMER_STYLES[N - 1], ...TIMER_STYLES, TIMER_STYLES[0]];
 
 /** 타이머 하나가 한 페이지. 넘기면 그 디자인으로 바뀌고, 끝과 처음이 이어져 있다. */
-export function DialPager({ value, onChange, horizontal, progress, label, digits, accent }: Props) {
+export function DialPager({ value, onChange, horizontal, progress, label, digits, accent, dark = false }: Props) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const index = Math.max(0, TIMER_STYLES.indexOf(value));
@@ -67,7 +69,7 @@ export function DialPager({ value, onChange, horizontal, progress, label, digits
               {isBigStyle(v) ? (
                 <BigClock variant={v} text={digits} width={box.w} height={box.h - 24} />
               ) : (
-                <TimerDial variant={v} progress={progress} label={label} size={dialSize} accent={accent} />
+                <TimerDial variant={v} progress={progress} label={label} size={dialSize} accent={accent} dark={dark} />
               )}
             </View>
           ))}
@@ -77,7 +79,7 @@ export function DialPager({ value, onChange, horizontal, progress, label, digits
         {TIMER_STYLES.map((v, i) => (
           <View
             key={v}
-            style={[styles.dot, isBigStyle(value) && styles.dotDark, i === index && { backgroundColor: accent }]}
+            style={[styles.dot, (dark || isBigStyle(value)) && styles.dotDark, i === index && { backgroundColor: accent }]}
           />
         ))}
       </View>
