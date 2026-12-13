@@ -70,7 +70,7 @@ function TimerIcon({ name, color }: { name: IconName; color: string }) {
 }
 
 type Paused = { remainingMs: number; totalMs: number };
-const PLACEHOLDERS = ['예) 빨래하기', '예) 코테 1문제 풀기', '예) 서류 1개 작성하기', '하나 더?', '마지막 하나!'];
+const PLACEHOLDERS = ['할 일 작성하기', '할 일 작성하기', '할 일 작성하기', '하나 더?', '마지막 하나!'];
 /** 기본으로 보이는 칸 수. "할 일 추가"를 누르면 MAX_TASKS까지 늘어난다. */
 const BASE_TASKS = 3;
 const MAX_TASKS = 5;
