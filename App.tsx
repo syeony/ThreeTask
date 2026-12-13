@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   AppState,
+  LayoutAnimation,
+  PanResponder,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,14 +21,17 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { Calendar } from './src/Calendar';
 import { DialPager } from './src/DialPager';
 import { GRASS_COLORS, Grass, type GrassColor } from './src/Grass';
-import { DURATIONS, TaskBridge, todayKey, type DayTasks, type History, type PomodoroSession } from './src/native';
+import { TaskBridge, todayKey, type DayTasks, type History, type PomodoroSession } from './src/native';
 import { TIMER_STYLES, type TimerStyle } from './src/TimerDial';
 
 type Tab = 'tasks' | 'timer';
 
 const saveDay = (value: DayTasks) => TaskBridge.saveDay(value).catch(() => {});
 
-const ACCENT = '#FF7A45';
+/** 시작 시간과 "30분 늘리기" 한 번에 늘어나는 시간(분) */
+const STEP_MINUTES = 30;
+const MAX_MINUTES = 180;
+type Paused = { remainingMs: number; totalMs: number };
 const PLACEHOLDERS = ['예) 빨래하기', '예) 코테 1문제 풀기', '예) 서류 1개 작성하기', '하나 더?', '마지막 하나!'];
 /** 기본으로 보이는 칸 수. "할 일 추가"를 누르면 MAX_TASKS까지 늘어난다. */
 const BASE_TASKS = 3;
@@ -62,7 +68,12 @@ function Home() {
   const [extraRows, setExtraRows] = useState(0);
   const [tab, setTab] = useState<Tab>('tasks');
   const [timerStyle, setTimerStyle] = useState<TimerStyle>('ring');
-  const [grassColor, setGrassColor] = useState<GrassColor>('green');
+  const [grassColor, setGrassColor] = useState<GrassColor>('red');
+  const [minutes, setMinutes] = useState(STEP_MINUTES);
+  const [totalMs, setTotalMs] = useState(STEP_MINUTES * 60_000);
+  const [paused, setPaused] = useState<Paused | null>(null);
+  const [tasksHidden, setTasksHidden] = useState(false);
+  const [paneWidth, setPaneWidth] = useState(0);
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
   const insets = useSafeAreaInsets();
@@ -82,12 +93,14 @@ function Home() {
 
   const refresh = useCallback(async () => {
     await flush();
-    const [d, h, s, style, grass] = await Promise.all([
+    const [d, h, s, style, grass, total, pausedJson] = await Promise.all([
       TaskBridge.getDay(selectedRef.current),
       TaskBridge.getHistory(),
       TaskBridge.getPomodoro(),
       TaskBridge.getSetting('timerStyle').catch(() => null),
-      TaskBridge.getSetting('grassColor').catch(() => null),
+      TaskBridge.getSetting('themeColor').catch(() => null),
+      TaskBridge.getSetting('timerTotal').catch(() => null),
+      TaskBridge.getSetting('timerPaused').catch(() => null),
     ]);
     setToday(todayKey());
     setDay(d);
@@ -95,6 +108,12 @@ function Home() {
     setSession(s);
     if (style && (TIMER_STYLES as readonly string[]).includes(style)) setTimerStyle(style as TimerStyle);
     if (grass && grass in GRASS_COLORS) setGrassColor(grass as GrassColor);
+    if (s && total && Number(total) > 0) setTotalMs(Number(total));
+    try {
+      setPaused(pausedJson ? (JSON.parse(pausedJson) as Paused) : null);
+    } catch {
+      setPaused(null);
+    }
   }, [flush]);
 
   useEffect(() => {
@@ -134,7 +153,8 @@ function Home() {
 
   if (!day) return <View style={styles.root} />;
 
-  const remaining = session ? session.endAt - now : DURATIONS.focus * 1000;
+  const accent = GRASS_COLORS[grassColor];
+  const remaining = session ? session.endAt - now : paused ? paused.remainingMs : minutes * 60_000;
   const finished = session != null && remaining <= 0;
   // 제목이 있는 마지막 칸까지는 항상 보여주고, 추가 버튼으로 연 칸도 보여준다.
   const lastFilled = day.tasks.reduce((acc, t, i) => (t.title.trim() ? i + 1 : acc), 0);
@@ -148,16 +168,41 @@ function Home() {
       .map((d) => d.day)
   );
 
-  const onStart = async () => {
-    setSession(await TaskBridge.startPomodoro('focus', ''));
+  const savePaused = (value: Paused | null) => {
+    setPaused(value);
+    TaskBridge.setSetting('timerPaused', value ? JSON.stringify(value) : '').catch(() => {});
+  };
+  const run = async (ms: number) => {
+    setSession(await TaskBridge.startPomodoro('focus', '', Math.round(ms / 1000)));
     setNow(Date.now());
+  };
+  const onStart = async (total: number) => {
+    setTotalMs(total);
+    TaskBridge.setSetting('timerTotal', String(total)).catch(() => {});
+    savePaused(null);
+    await run(total);
+  };
+  const onPause = async () => {
+    if (!session) return;
+    const left = Math.max(0, session.endAt - Date.now());
+    await TaskBridge.stopPomodoro();
+    setSession(null);
+    savePaused({ remainingMs: left, totalMs });
+  };
+  const onResume = async () => {
+    if (!paused) return;
+    savePaused(null);
+    await run(paused.remainingMs);
   };
   const onStop = async () => {
     await TaskBridge.stopPomodoro();
     setSession(null);
+    savePaused(null);
+    setMinutes(STEP_MINUTES);
   };
 
-  const progress = session ? Math.max(0, remaining) / (DURATIONS.focus * 1000) : 1;
+  const shownTotal = session ? totalMs : paused ? paused.totalMs : minutes * 60_000;
+  const progress = session || paused ? Math.max(0, remaining) / shownTotal : 1;
   const timerLabel = finished ? '끝!' : formatMs(remaining);
 
   const chooseStyle = (next: TimerStyle) => {
@@ -166,7 +211,7 @@ function Home() {
   };
   const chooseGrass = (next: GrassColor) => {
     setGrassColor(next);
-    TaskBridge.setSetting('grassColor', next).catch(() => {});
+    TaskBridge.setSetting('themeColor', next).catch(() => {});
   };
   const togglePlant = () => {
     const next = !planted;
@@ -185,7 +230,7 @@ function Home() {
           <Text style={styles.date}>{formatDay(day.day)}</Text>
           {day.day !== today ? (
             <Pressable hitSlop={8} onPress={() => selectDay(today)}>
-              <Text style={styles.todayLink}>오늘로</Text>
+              <Text style={[styles.todayLink, { color: accent }]}>오늘로</Text>
             </Pressable>
           ) : null}
         </View>
@@ -199,7 +244,11 @@ function Home() {
                 onPress={() =>
                   update({ ...day, tasks: day.tasks.map((t) => (t.id === task.id ? { ...t, done: !t.done } : t)) })
                 }
-                style={[styles.check, task.done && styles.checkOn, !task.title.trim() && { opacity: 0.3 }]}>
+                style={[
+                  styles.check,
+                  task.done && { backgroundColor: accent, borderColor: accent },
+                  !task.title.trim() && { opacity: 0.3 },
+                ]}>
                 {task.done ? <Text style={styles.checkMark}>✓</Text> : null}
               </Pressable>
               <TextInput
@@ -220,7 +269,7 @@ function Home() {
           ))}
           {rowCount < MAX_TASKS ? (
             <Pressable style={[styles.row, styles.rowBorder]} onPress={() => setExtraRows(rowCount - BASE_TASKS + 1)}>
-              <Text style={styles.addText}>+ 할 일 추가 ({rowCount}/{MAX_TASKS})</Text>
+              <Text style={[styles.addText, { color: accent }]}>+ 할 일 추가 ({rowCount}/{MAX_TASKS})</Text>
             </Pressable>
           ) : null}
         </View>
@@ -235,12 +284,12 @@ function Home() {
             isFuture && { opacity: 0.35 },
           ]}>
           <Text style={[styles.plantText, { color: planted ? '#FFF' : GRASS_COLORS[grassColor] }]}>
-            {planted ? '🌱 잔디 심었어요' : '잔디심기'}
+            {planted ? '🍅 토마토 심기' : '잔디심기'}
           </Text>
         </Pressable>
 
         <View style={styles.block}>
-          <Calendar selected={day.day} today={today} marked={marked} accent={ACCENT} onSelect={selectDay} />
+          <Calendar selected={day.day} today={today} marked={marked} accent={accent} onSelect={selectDay} />
         </View>
 
         <View style={styles.block}>
@@ -258,26 +307,55 @@ function Home() {
         horizontal={!landscape}
         progress={progress}
         label={timerLabel}
-        accent={ACCENT}
+        accent={accent}
       />
       <View style={styles.buttonRow}>
-        {!session ? (
-          <Pressable style={[styles.primary, { flex: 1 }]} onPress={onStart}>
-            <Text style={styles.primaryText}>시작</Text>
+        {session && !finished ? (
+          <Pressable style={[styles.primary, { backgroundColor: accent }]} onPress={onPause}>
+            <Text style={styles.primaryText}>잠시 정지</Text>
+          </Pressable>
+        ) : paused ? (
+          <Pressable style={[styles.primary, { backgroundColor: accent }]} onPress={onResume}>
+            <Text style={styles.primaryText}>계속하기</Text>
           </Pressable>
         ) : (
-          <>
-            <Pressable style={[styles.primary, { flex: 1 }]} onPress={onStart}>
-              <Text style={styles.primaryText}>다시 집중</Text>
-            </Pressable>
-            <Pressable style={[styles.secondary, { flex: 1 }]} onPress={onStop}>
-              <Text style={styles.secondaryText}>그만하기</Text>
-            </Pressable>
-          </>
+          <Pressable
+            style={[styles.primary, { backgroundColor: accent }]}
+            onPress={() => onStart(session ? totalMs : minutes * 60_000)}>
+            <Text style={styles.primaryText}>{session ? '다시 시작' : '시작'}</Text>
+          </Pressable>
         )}
+        {session || paused ? (
+          <Pressable style={styles.secondary} onPress={onStop}>
+            <Text style={styles.secondaryText}>그만하기</Text>
+          </Pressable>
+        ) : null}
       </View>
+      {!session && !paused ? (
+        <Pressable
+          hitSlop={8}
+          disabled={minutes >= MAX_MINUTES}
+          onPress={() => setMinutes(Math.min(MAX_MINUTES, minutes + STEP_MINUTES))}
+          style={styles.extend}>
+          <Text style={[styles.extendText, minutes >= MAX_MINUTES && { opacity: 0.35 }]}>
+            {STEP_MINUTES}분 늘리기
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
+
+  // 가로 모드: 할 일 칸을 오른쪽으로 밀면 숨고, 오른쪽 손잡이를 누르거나 왼쪽으로 밀면 다시 나온다.
+  const setHidden = (hidden: boolean) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setTasksHidden(hidden);
+  };
+  const showPan = PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderRelease: (_, g) => {
+      if (g.dx < -30 || Math.abs(g.dx) < 10) setHidden(false);
+    },
+  });
 
   return (
     // 세로일 땐 탭 바가 홈 인디케이터 아래까지 깔리도록 아래 여백은 탭 바가 직접 챙긴다.
@@ -287,8 +365,32 @@ function Home() {
         // 가로: 탭 없이 왼쪽 뽀모도로, 오른쪽 할 일
         <View style={styles.split}>
           <View style={{ flex: 1 }}>{renderTimer()}</View>
-          <View style={styles.splitDivider} />
-          <View style={{ flex: 1 }}>{renderTasks()}</View>
+          {tasksHidden ? (
+            <Animated.View style={styles.handleArea} {...showPan.panHandlers}>
+              <View style={[styles.handle, { backgroundColor: accent }]} />
+            </Animated.View>
+          ) : (
+            <>
+              <View style={styles.splitDivider} />
+              {/* 할 일 글자 위에서 밀어도 되도록 네이티브 가로 스크롤로 민다: [빈 칸][할 일] 중 할 일에서 시작 */}
+              <View style={{ flex: 1 }} onLayout={(e) => setPaneWidth(e.nativeEvent.layout.width)}>
+                {paneWidth > 0 ? (
+                  <ScrollView
+                    horizontal
+                    pagingEnabled
+                    bounces={false}
+                    showsHorizontalScrollIndicator={false}
+                    contentOffset={{ x: paneWidth, y: 0 }}
+                    onMomentumScrollEnd={(e) => {
+                      if (e.nativeEvent.contentOffset.x < paneWidth / 2) setHidden(true);
+                    }}>
+                    <View style={{ width: paneWidth }} />
+                    <View style={{ width: paneWidth }}>{renderTasks()}</View>
+                  </ScrollView>
+                ) : null}
+              </View>
+            </>
+          )}
         </View>
       ) : (
         <>
@@ -296,7 +398,7 @@ function Home() {
           <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
             {(['tasks', 'timer'] as Tab[]).map((t) => {
               const on = tab === t;
-              const color = on ? ACCENT : '#A1A1A6';
+              const color = on ? accent : '#A1A1A6';
               return (
                 <Pressable key={t} style={styles.tabItem} onPress={() => setTab(t)}>
                   <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2}>
@@ -315,7 +417,9 @@ function Home() {
                     )}
                   </Svg>
                   <Text style={[styles.tabText, { color }]}>{t === 'tasks' ? '할 일' : '뽀모도로'}</Text>
-                  {t === 'timer' && session && !on ? <View style={styles.tabDot} /> : null}
+                  {t === 'timer' && (session || paused) && !on ? (
+                    <View style={[styles.tabDot, { backgroundColor: accent }]} />
+                  ) : null}
                 </Pressable>
               );
             })}
@@ -331,7 +435,7 @@ const styles = StyleSheet.create({
   content: { padding: 20, paddingBottom: 60 },
   dateRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 8, marginBottom: 14 },
   date: { fontSize: 24, fontWeight: '800', color: '#1C1C1E' },
-  todayLink: { color: ACCENT, fontSize: 15, fontWeight: '700' },
+  todayLink: { fontSize: 15, fontWeight: '700' },
   card: { backgroundColor: '#FFF', borderRadius: 18, paddingHorizontal: 16, borderWidth: 1, borderColor: '#EDEDF0' },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E5EA' },
@@ -344,11 +448,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkOn: { backgroundColor: ACCENT, borderColor: ACCENT },
   checkMark: { color: '#FFF', fontWeight: '800', fontSize: 15 },
   input: { flex: 1, fontSize: 17, color: '#1C1C1E', paddingVertical: 2 },
   inputDone: { color: '#AEAEB2', textDecorationLine: 'line-through' },
-  addText: { color: ACCENT, fontSize: 15, fontWeight: '600', paddingLeft: 38 },
+  addText: { fontSize: 15, fontWeight: '600', paddingLeft: 38 },
   plant: { marginTop: 14, borderRadius: 14, borderWidth: 2, paddingVertical: 13, alignItems: 'center' },
   plantText: { fontSize: 17, fontWeight: '800' },
   block: { marginTop: 32 },
@@ -364,10 +467,14 @@ const styles = StyleSheet.create({
   },
   tabItem: { flex: 1, alignItems: 'center', gap: 2, paddingBottom: 4 },
   tabText: { fontSize: 11, fontWeight: '600' },
-  tabDot: { position: 'absolute', top: 0, right: '38%', width: 7, height: 7, borderRadius: 4, backgroundColor: ACCENT },
+  tabDot: { position: 'absolute', top: 0, right: '38%', width: 7, height: 7, borderRadius: 4, },
+  extend: { alignSelf: 'center', marginTop: 12 },
+  extendText: { fontSize: 14, color: '#8E8E93', textDecorationLine: 'underline' },
+  handleArea: { width: 28, alignItems: 'center', justifyContent: 'center' },
+  handle: { width: 5, height: 56, borderRadius: 3, opacity: 0.5 },
   buttonRow: { flexDirection: 'row', gap: 10, marginTop: 16 },
-  primary: { backgroundColor: ACCENT, borderRadius: 14, paddingVertical: 15, alignItems: 'center' },
+  primary: { flex: 1, borderRadius: 14, paddingVertical: 15, alignItems: 'center' },
   primaryText: { color: '#FFF', fontSize: 17, fontWeight: '700' },
-  secondary: { backgroundColor: '#F2F2F7', borderRadius: 14, paddingVertical: 15, alignItems: 'center' },
+  secondary: { flex: 1, backgroundColor: '#F2F2F7', borderRadius: 14, paddingVertical: 15, alignItems: 'center' },
   secondaryText: { color: '#1C1C1E', fontSize: 17, fontWeight: '700' },
 });

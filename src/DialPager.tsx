@@ -1,5 +1,12 @@
-import { useState } from 'react';
-import { ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useRef, useState } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
+} from 'react-native';
 
 import { TIMER_STYLES, TimerDial, type TimerStyle } from './TimerDial';
 
@@ -13,34 +20,46 @@ type Props = {
   accent: string;
 };
 
-/** 타이머 하나가 한 페이지. 넘기면 그 디자인으로 바뀐다. */
+const N = TIMER_STYLES.length;
+// 앞뒤에 반대쪽 끝 디자인을 하나씩 더 붙여서, 끝에서 넘기면 처음으로 이어지게 한다.
+const PAGES: TimerStyle[] = [TIMER_STYLES[N - 1], ...TIMER_STYLES, TIMER_STYLES[0]];
+
+/** 타이머 하나가 한 페이지. 넘기면 그 디자인으로 바뀌고, 끝과 처음이 이어져 있다. */
 export function DialPager({ value, onChange, horizontal, progress, label, accent }: Props) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const index = Math.max(0, TIMER_STYLES.indexOf(value));
   const page = box ? (horizontal ? box.w : box.h) : 0;
   const dialSize = box ? Math.min(box.w - 48, box.h - 40, 320) : 0;
+  const at = (i: number) => (horizontal ? { x: i * page, y: 0 } : { x: 0, y: i * page });
 
   const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const off = horizontal ? e.nativeEvent.contentOffset.x : e.nativeEvent.contentOffset.y;
-    const next = TIMER_STYLES[Math.round(off / page)];
-    if (next && next !== value) onChange(next);
+    let i = Math.round(off / page);
+    // 붙여 둔 복제 페이지에 멈췄으면 진짜 페이지로 몰래 옮긴다.
+    if (i === 0) i = N;
+    else if (i === N + 1) i = 1;
+    scroll.current?.scrollTo({ ...at(i), animated: false });
+    const next = TIMER_STYLES[i - 1];
+    if (next !== value) onChange(next);
   };
 
   return (
-    <View style={{ flex: 1 }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <View style={styles.fill} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {box && page > 0 ? (
         <ScrollView
+          ref={scroll}
           // 화면을 돌리면 크기가 바뀌므로 새로 만들어 현재 디자인 위치에서 시작한다.
           key={`${horizontal}-${box.w}-${box.h}`}
           horizontal={horizontal}
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           showsVerticalScrollIndicator={false}
-          contentOffset={horizontal ? { x: index * page, y: 0 } : { x: 0, y: index * page }}
+          contentOffset={at(index + 1)}
           onMomentumScrollEnd={onEnd}>
-          {TIMER_STYLES.map((v) => (
-            <View key={v} style={[styles.page, { width: box.w, height: box.h }]}>
-              <TimerDial variant={v} progress={progress} label={label} size={dialSize} />
+          {PAGES.map((v, i) => (
+            <View key={`${v}-${i}`} style={[styles.page, { width: box.w, height: box.h }]}>
+              <TimerDial variant={v} progress={progress} label={label} size={dialSize} accent={accent} />
             </View>
           ))}
         </ScrollView>
@@ -55,6 +74,7 @@ export function DialPager({ value, onChange, horizontal, progress, label, accent
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   page: { alignItems: 'center', justifyContent: 'center' },
   dots: { position: 'absolute', gap: 6 },
   dotsRow: { bottom: 4, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center' },

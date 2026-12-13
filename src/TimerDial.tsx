@@ -21,9 +21,12 @@ type Props = {
   /** 가운데 글자. 비우면 숫자 없이 그림만 그린다. */
   label?: string;
   size: number;
+  /** 링, 눈금 디자인의 포인트색 */
+  accent?: string;
 };
 
-const ACCENT = '#FF7A45';
+/** 기본 포인트색: 토마토 빨강 */
+const ACCENT = '#F2553C';
 const CX = 100;
 
 /** 12시 방향에서 시계 방향으로 deg만큼 간 원 위의 점 */
@@ -32,22 +35,22 @@ function polar(r: number, deg: number, cy = CX) {
   return { x: CX + r * Math.sin(a), y: cy - r * Math.cos(a) };
 }
 
-export function TimerDial({ variant, progress, label, size }: Props) {
+export function TimerDial({ variant, progress, label, size, accent = ACCENT }: Props) {
   const p = Math.min(1, Math.max(0, progress));
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
     <Svg width={size} height={size} viewBox="0 0 200 200">
-      {variant === 'ring' && <Ring p={p} label={label} />}
+      {variant === 'ring' && <Ring p={p} label={label} accent={accent} />}
       {variant === 'disk' && <Disk p={p} label={label} />}
       {variant === 'tomato' && <Tomato p={p} label={label} />}
-      {variant === 'ticks' && <Ticks p={p} label={label} />}
+      {variant === 'ticks' && <Ticks p={p} label={label} accent={accent} />}
       {variant === 'sunset' && <Sunset p={p} label={label} />}
       {variant === 'water' && <Water p={p} label={label} clipId={`water${uid}`} />}
     </Svg>
   );
 }
 
-type Part = { p: number; label?: string };
+type Part = { p: number; label?: string; accent?: string };
 
 function Label({ text, y, size, color }: { text?: string; y: number; size: number; color: string }) {
   if (!text) return null;
@@ -68,12 +71,12 @@ function arc(r: number, p: number, cy = CX) {
   };
 }
 
-function Ring({ p, label }: Part) {
+function Ring({ p, label, accent = ACCENT }: Part) {
   return (
     <>
-      <Circle cx={CX} cy={CX} r={80} fill="none" stroke="#F3E2D9" strokeWidth={12} />
+      <Circle cx={CX} cy={CX} r={80} fill="none" stroke={accent} strokeOpacity={0.16} strokeWidth={12} />
       {p > 0 && (
-        <Circle cx={CX} cy={CX} r={80} fill="none" stroke={ACCENT} strokeWidth={12} strokeLinecap="round" {...arc(80, p)} />
+        <Circle cx={CX} cy={CX} r={80} fill="none" stroke={accent} strokeWidth={12} strokeLinecap="round" {...arc(80, p)} />
       )}
       <Label text={label} y={114} size={38} color="#2B1A12" />
     </>
@@ -121,7 +124,7 @@ function Tomato({ p, label }: Part) {
   );
 }
 
-function Ticks({ p, label }: Part) {
+function Ticks({ p, label, accent = ACCENT }: Part) {
   const lit = Math.ceil(60 * p);
   return (
     <>
@@ -137,7 +140,7 @@ function Ticks({ p, label }: Part) {
             y1={a.y}
             x2={b.x}
             y2={b.y}
-            stroke={i < lit ? ACCENT : '#333333'}
+            stroke={i < lit ? accent : '#333333'}
             strokeWidth={major ? 3.5 : 2}
             strokeLinecap="round"
           />

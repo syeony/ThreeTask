@@ -21,7 +21,7 @@ export type PomodoroSession = {
 };
 
 export const DURATIONS: Record<Phase, number> = {
-  focus: 25 * 60,
+  focus: 30 * 60,
   break: 5 * 60,
 };
 
@@ -96,10 +96,10 @@ export const TaskBridge = {
   },
   getPomodoro: (): Promise<PomodoroSession | null> =>
     native?.getPomodoro() ?? Promise.resolve(fallbackSession),
-  startPomodoro: (phase: Phase, taskTitle: string): Promise<PomodoroSession> => {
-    if (native) return native.startPomodoro(phase, taskTitle, DURATIONS[phase]);
+  startPomodoro: (phase: Phase, taskTitle: string, seconds = DURATIONS[phase]): Promise<PomodoroSession> => {
+    if (native) return native.startPomodoro(phase, taskTitle, seconds);
     const startAt = Date.now();
-    fallbackSession = { phase, taskTitle, startAt, endAt: startAt + DURATIONS[phase] * 1000 };
+    fallbackSession = { phase, taskTitle, startAt, endAt: startAt + seconds * 1000 };
     return Promise.resolve(fallbackSession);
   },
   stopPomodoro: (): Promise<void> => {

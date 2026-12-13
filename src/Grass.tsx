@@ -4,8 +4,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance 
 import type { History } from './native';
 import { dayKey } from './Calendar';
 
-/** 고를 수 있는 잔디 색 (기본색만) */
+/** 고를 수 있는 포인트색 (잔디와 앱 전체). 기본은 토마토 빨강. */
 export const GRASS_COLORS = {
+  red: '#F2553C',
   green: '#2DA44E',
   blue: '#0969DA',
   purple: '#8250DF',
