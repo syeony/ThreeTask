@@ -31,6 +31,31 @@ const saveDay = (value: DayTasks) => TaskBridge.saveDay(value).catch(() => {});
 /** 시작 시간과 "30분 늘리기" 한 번에 늘어나는 시간(분) */
 const STEP_MINUTES = 30;
 const MAX_MINUTES = 180;
+/** 심은 뒤 [다시 파내기] 버튼의 흙색 */
+const SOIL = '#8B5E3C';
+
+type IconName = 'play' | 'pause' | 'stop' | 'replay';
+/** 가로 모드의 동그란 타이머 버튼 아이콘 */
+function TimerIcon({ name, color }: { name: IconName; color: string }) {
+  return (
+    <Svg width={24} height={24} viewBox="0 0 24 24">
+      {name === 'play' && <Path d="M8 5.5v13l10.5-6.5z" fill={color} strokeLinejoin="round" />}
+      {name === 'pause' && <Path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill={color} />}
+      {name === 'stop' && <Path d="M6.5 6.5h11v11h-11z" fill={color} />}
+      {name === 'replay' && (
+        <Path
+          d="M5 12a7 7 0 1 0 2.05-4.95M5 4v4h4"
+          fill="none"
+          stroke={color}
+          strokeWidth={2.4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </Svg>
+  );
+}
+
 type Paused = { remainingMs: number; totalMs: number };
 const PLACEHOLDERS = ['예) 빨래하기', '예) 코테 1문제 풀기', '예) 서류 1개 작성하기', '하나 더?', '마지막 하나!'];
 /** 기본으로 보이는 칸 수. "할 일 추가"를 누르면 MAX_TASKS까지 늘어난다. */
@@ -277,15 +302,8 @@ function Home() {
         <Pressable
           disabled={isFuture}
           onPress={togglePlant}
-          style={[
-            styles.plant,
-            { borderColor: GRASS_COLORS[grassColor] },
-            planted && { backgroundColor: GRASS_COLORS[grassColor] },
-            isFuture && { opacity: 0.35 },
-          ]}>
-          <Text style={[styles.plantText, { color: planted ? '#FFF' : GRASS_COLORS[grassColor] }]}>
-            {planted ? '🍅 토마토 심기' : '잔디심기'}
-          </Text>
+          style={[styles.plant, { backgroundColor: planted ? SOIL : accent }, isFuture && { opacity: 0.35 }]}>
+          <Text style={styles.plantText}>{planted ? '다시 파내기' : '🍅 토마토 심기'}</Text>
         </Pressable>
 
         <View style={styles.block}>
@@ -299,12 +317,58 @@ function Home() {
     </KeyboardAvoidingView>
   );
 
-  const renderTimer = () => (
-    <View style={[styles.timerPane, landscape && { paddingVertical: 12 }]}>
+  const canExtend = minutes < MAX_MINUTES;
+  const extend = () => setMinutes(Math.min(MAX_MINUTES, minutes + STEP_MINUTES));
+
+  // 가로: 버튼을 타이머 왼쪽에 동그란 아이콘으로 세로로 늘어놓아 타이머를 크게 둔다.
+  const renderTimerLandscape = () => (
+    <View style={styles.timerLandscape}>
+      <View style={styles.roundColumn}>
+        {session && !finished ? (
+          <Pressable style={[styles.round, { backgroundColor: accent }]} onPress={onPause}>
+            <TimerIcon name="pause" color="#FFF" />
+          </Pressable>
+        ) : paused ? (
+          <Pressable style={[styles.round, { backgroundColor: accent }]} onPress={onResume}>
+            <TimerIcon name="play" color="#FFF" />
+          </Pressable>
+        ) : (
+          <Pressable
+            style={[styles.round, { backgroundColor: accent }]}
+            onPress={() => onStart(session ? totalMs : minutes * 60_000)}>
+            <TimerIcon name={session ? 'replay' : 'play'} color="#FFF" />
+          </Pressable>
+        )}
+        {session || paused ? (
+          <Pressable style={[styles.round, styles.roundGhost]} onPress={onStop}>
+            <TimerIcon name="stop" color="#3A3A3C" />
+          </Pressable>
+        ) : (
+          <Pressable
+            disabled={!canExtend}
+            style={[styles.round, styles.roundGhost, !canExtend && { opacity: 0.35 }]}
+            onPress={extend}>
+            <Text style={styles.roundText}>+{STEP_MINUTES}</Text>
+          </Pressable>
+        )}
+      </View>
       <DialPager
         value={timerStyle}
         onChange={chooseStyle}
-        horizontal={!landscape}
+        horizontal={false}
+        progress={progress}
+        label={timerLabel}
+        accent={accent}
+      />
+    </View>
+  );
+
+  const renderTimer = () => (
+    <View style={styles.timerPane}>
+      <DialPager
+        value={timerStyle}
+        onChange={chooseStyle}
+        horizontal
         progress={progress}
         label={timerLabel}
         accent={accent}
@@ -334,10 +398,10 @@ function Home() {
       {!session && !paused ? (
         <Pressable
           hitSlop={8}
-          disabled={minutes >= MAX_MINUTES}
-          onPress={() => setMinutes(Math.min(MAX_MINUTES, minutes + STEP_MINUTES))}
+          disabled={!canExtend}
+          onPress={extend}
           style={styles.extend}>
-          <Text style={[styles.extendText, minutes >= MAX_MINUTES && { opacity: 0.35 }]}>
+          <Text style={[styles.extendText, !canExtend && { opacity: 0.35 }]}>
             {STEP_MINUTES}분 늘리기
           </Text>
         </Pressable>
@@ -364,7 +428,7 @@ function Home() {
       {landscape ? (
         // 가로: 탭 없이 왼쪽 뽀모도로, 오른쪽 할 일
         <View style={styles.split}>
-          <View style={{ flex: 1 }}>{renderTimer()}</View>
+          <View style={{ flex: 1 }}>{renderTimerLandscape()}</View>
           {tasksHidden ? (
             <Animated.View style={styles.handleArea} {...showPan.panHandlers}>
               <View style={[styles.handle, { backgroundColor: accent }]} />
@@ -452,9 +516,14 @@ const styles = StyleSheet.create({
   input: { flex: 1, fontSize: 17, color: '#1C1C1E', paddingVertical: 2 },
   inputDone: { color: '#AEAEB2', textDecorationLine: 'line-through' },
   addText: { fontSize: 15, fontWeight: '600', paddingLeft: 38 },
-  plant: { marginTop: 14, borderRadius: 14, borderWidth: 2, paddingVertical: 13, alignItems: 'center' },
-  plantText: { fontSize: 17, fontWeight: '800' },
+  plant: { marginTop: 14, borderRadius: 14, height: 52, alignItems: 'center', justifyContent: 'center' },
+  plantText: { fontSize: 17, lineHeight: 22, fontWeight: '800', color: '#FFF' },
   block: { marginTop: 32 },
+  timerLandscape: { flex: 1, flexDirection: 'row', paddingLeft: 16 },
+  roundColumn: { gap: 18, alignItems: 'center', justifyContent: 'center' },
+  round: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
+  roundGhost: { backgroundColor: '#F2F2F7' },
+  roundText: { fontSize: 17, fontWeight: '800', color: '#3A3A3C' },
   timerPane: { flex: 1, paddingHorizontal: 20, paddingBottom: 20 },
   split: { flex: 1, flexDirection: 'row' },
   splitDivider: { width: StyleSheet.hairlineWidth, backgroundColor: '#E5E5EA', marginVertical: 20 },
