@@ -19,6 +19,10 @@ enum SharedStore {
   /// 최대 할 일 개수. 잠금화면 위젯은 이 중 3개, 홈/오늘 보기 위젯은 전부 보여준다.
   static let taskCount = 5
   private static let tasksKey = "dayTasks.v1"
+  /// 오늘이 아닌 날짜(지난 기록, 미리 적어 둔 계획)의 할 일. ['yyyy-MM-dd': DayTasks]
+  private static let historyKey = "dayHistory.v1"
+  /// [잔디심기]를 누른 날짜 목록
+  private static let plantedKey = "plantedDays.v1"
 
   static var defaults: UserDefaults {
     UserDefaults(suiteName: appGroup) ?? .standard
@@ -45,10 +49,78 @@ enum SharedStore {
     }
     value.tasks = normalized(value.tasks)
     if value.day != today {
-      value = rolledOver(value, to: today)
+      // 지난 날은 기록으로 옮기고, 오늘 미리 적어 둔 계획이 있으면 그걸 쓴다.
+      var history = loadHistory()
+      if !isEmpty(value) { history[value.day] = value }
+      if let planned = history.removeValue(forKey: today) {
+        value = DayTasks(day: today, tasks: normalized(planned.tasks))
+      } else {
+        value = rolledOver(value, to: today)
+      }
+      saveHistory(history)
       save(value)
     }
     return value
+  }
+
+  // MARK: 날짜별 기록
+
+  static func loadHistory() -> [String: DayTasks] {
+    guard let data = defaults.data(forKey: historyKey),
+          let decoded = try? JSONDecoder().decode([String: DayTasks].self, from: data)
+    else { return [:] }
+    return decoded
+  }
+
+  private static func saveHistory(_ value: [String: DayTasks]) {
+    if let data = try? JSONEncoder().encode(value) {
+      defaults.set(data, forKey: historyKey)
+    }
+  }
+
+  /// 오늘이면 위젯과 같이 쓰는 기록을, 아니면 날짜별 기록을 돌려준다.
+  static func loadDay(_ day: String) -> DayTasks {
+    let today = load()
+    if day == today.day { return today }
+    let tasks = loadHistory()[day]?.tasks ?? []
+    return DayTasks(day: day, tasks: normalized(tasks))
+  }
+
+  /// 오늘 것을 저장했으면 true (위젯을 새로 그려야 한다).
+  @discardableResult
+  static func saveDay(_ value: DayTasks) -> Bool {
+    if value.day == load().day {
+      save(value)
+      return true
+    }
+    var history = loadHistory()
+    var v = value
+    v.tasks = normalized(v.tasks)
+    if isEmpty(v) { history.removeValue(forKey: v.day) } else { history[v.day] = v }
+    saveHistory(history)
+    return false
+  }
+
+  /// 모든 날짜의 기록(오늘 포함)
+  static func allDays() -> [String: DayTasks] {
+    var all = loadHistory()
+    let today = load()
+    all[today.day] = today
+    return all
+  }
+
+  static var plantedDays: [String] {
+    defaults.stringArray(forKey: plantedKey) ?? []
+  }
+
+  static func setPlanted(_ day: String, _ planted: Bool) {
+    var days = Set(plantedDays)
+    if planted { days.insert(day) } else { days.remove(day) }
+    defaults.set(days.sorted(), forKey: plantedKey)
+  }
+
+  private static func isEmpty(_ value: DayTasks) -> Bool {
+    value.tasks.allSatisfy { $0.title.trimmingCharacters(in: .whitespaces).isEmpty }
   }
 
   static func save(_ value: DayTasks) {

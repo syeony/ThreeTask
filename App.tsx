@@ -15,22 +15,27 @@ import {
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { DURATIONS, TaskBridge, type DayTasks, type Phase, type PomodoroSession } from './src/native';
-import { TIMER_STYLES, TIMER_STYLE_NAMES, TimerDial, type TimerStyle } from './src/TimerDial';
+import { Calendar } from './src/Calendar';
+import { DialPager } from './src/DialPager';
+import { GRASS_COLORS, Grass, type GrassColor } from './src/Grass';
+import { DURATIONS, TaskBridge, todayKey, type DayTasks, type History, type PomodoroSession } from './src/native';
+import { TIMER_STYLES, type TimerStyle } from './src/TimerDial';
 
 type Tab = 'tasks' | 'timer';
 
-const loadTasks = TaskBridge.getTasks;
-const saveTasks = (value: DayTasks) => TaskBridge.saveTasks(value).catch(() => {});
-const loadSession = TaskBridge.getPomodoro;
-const startSession = TaskBridge.startPomodoro;
-const stopSession = TaskBridge.stopPomodoro;
+const saveDay = (value: DayTasks) => TaskBridge.saveDay(value).catch(() => {});
 
 const ACCENT = '#FF7A45';
 const PLACEHOLDERS = ['예) 빨래하기', '예) 코테 1문제 풀기', '예) 서류 1개 작성하기', '하나 더?', '마지막 하나!'];
 /** 기본으로 보이는 칸 수. "할 일 추가"를 누르면 MAX_TASKS까지 늘어난다. */
 const BASE_TASKS = 3;
 const MAX_TASKS = 5;
+
+const WEEKDAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
+function formatDay(key: string) {
+  const [y, m, d] = key.split('-').map(Number);
+  return `${m}월 ${d}일 ${WEEKDAY_NAMES[new Date(y, m - 1, d).getDay()]}요일`;
+}
 
 function formatMs(ms: number) {
   const total = Math.max(0, Math.ceil(ms / 1000));
@@ -48,30 +53,49 @@ export default function App() {
 }
 
 function Home() {
+  const [today, setToday] = useState(todayKey());
+  const [selected, setSelected] = useState(todayKey());
   const [day, setDay] = useState<DayTasks | null>(null);
+  const [history, setHistory] = useState<History>({ days: {}, planted: [] });
   const [session, setSession] = useState<PomodoroSession | null>(null);
-  const [phase, setPhase] = useState<Phase>('focus');
-  const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const [extraRows, setExtraRows] = useState(0);
   const [tab, setTab] = useState<Tab>('tasks');
   const [timerStyle, setTimerStyle] = useState<TimerStyle>('ring');
+  const [grassColor, setGrassColor] = useState<GrassColor>('green');
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
   const insets = useSafeAreaInsets();
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<DayTasks | null>(null);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+
+  /** 입력 중이던 내용을 바로 저장한다 (날짜를 바꾸기 전 등). */
+  const flush = useCallback(async () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    const value = pending.current;
+    pending.current = null;
+    if (value) await saveDay(value);
+  }, []);
 
   const refresh = useCallback(async () => {
-    const [tasks, s, style] = await Promise.all([
-      loadTasks(),
-      loadSession(),
+    await flush();
+    const [d, h, s, style, grass] = await Promise.all([
+      TaskBridge.getDay(selectedRef.current),
+      TaskBridge.getHistory(),
+      TaskBridge.getPomodoro(),
       TaskBridge.getSetting('timerStyle').catch(() => null),
+      TaskBridge.getSetting('grassColor').catch(() => null),
     ]);
-    setDay(tasks);
-    if (style && (TIMER_STYLES as readonly string[]).includes(style)) setTimerStyle(style as TimerStyle);
+    setToday(todayKey());
+    setDay(d);
+    setHistory(h);
     setSession(s);
-    if (s) setPhase(s.phase);
-  }, []);
+    if (style && (TIMER_STYLES as readonly string[]).includes(style)) setTimerStyle(style as TimerStyle);
+    if (grass && grass in GRASS_COLORS) setGrassColor(grass as GrassColor);
+  }, [flush]);
 
   useEffect(() => {
     refresh();
@@ -90,66 +114,81 @@ function Home() {
 
   const update = (next: DayTasks, debounce = false) => {
     setDay(next);
+    setHistory((h) => ({ ...h, days: { ...h.days, [next.day]: next } }));
     if (saveTimer.current) clearTimeout(saveTimer.current);
+    pending.current = next;
     if (debounce) {
-      saveTimer.current = setTimeout(() => saveTasks(next), 400);
+      saveTimer.current = setTimeout(flush, 400);
     } else {
-      saveTasks(next);
+      flush();
     }
+  };
+
+  const selectDay = async (key: string) => {
+    if (key === selected) return;
+    await flush();
+    setSelected(key);
+    setExtraRows(0);
+    setDay(await TaskBridge.getDay(key));
   };
 
   if (!day) return <View style={styles.root} />;
 
-  const filled = day.tasks.filter((t) => t.title.trim());
-  const doneCount = filled.filter((t) => t.done).length;
-  const remaining = session ? session.endAt - now : DURATIONS[phase] * 1000;
+  const remaining = session ? session.endAt - now : DURATIONS.focus * 1000;
   const finished = session != null && remaining <= 0;
-  const focusTask = day.tasks.find((t) => t.id === focusTaskId && t.title.trim());
   // 제목이 있는 마지막 칸까지는 항상 보여주고, 추가 버튼으로 연 칸도 보여준다.
   const lastFilled = day.tasks.reduce((acc, t, i) => (t.title.trim() ? i + 1 : acc), 0);
   const rowCount = Math.min(MAX_TASKS, Math.max(BASE_TASKS, lastFilled, BASE_TASKS + extraRows));
   const rows = day.tasks.slice(0, rowCount);
+  const planted = history.planted.includes(day.day);
+  const isFuture = day.day > today;
+  const marked = new Set(
+    Object.values(history.days)
+      .filter((d) => d.tasks.some((t) => t.title.trim()))
+      .map((d) => d.day)
+  );
 
   const onStart = async () => {
-    setSession(await startSession(phase, focusTask?.title ?? ''));
+    setSession(await TaskBridge.startPomodoro('focus', ''));
     setNow(Date.now());
   };
   const onStop = async () => {
-    await stopSession();
+    await TaskBridge.stopPomodoro();
     setSession(null);
   };
-  const onNext = async () => {
-    const next: Phase = session?.phase === 'focus' ? 'break' : 'focus';
-    setPhase(next);
-    setSession(await startSession(next, session?.taskTitle ?? ''));
-    setNow(Date.now());
-  };
 
-  const total = (session ? DURATIONS[session.phase] : DURATIONS[phase]) * 1000;
-  const progress = session ? Math.max(0, remaining) / total : 1;
-  const timerLabel = finished ? (session?.phase === 'focus' ? '끝!' : '다시!') : formatMs(remaining);
-  const dialSize = landscape
-    ? Math.min(height - insets.top - insets.bottom - 170, width / 2 - 100, 240)
-    : Math.min(width - 120, 260);
+  const progress = session ? Math.max(0, remaining) / (DURATIONS.focus * 1000) : 1;
+  const timerLabel = finished ? '끝!' : formatMs(remaining);
 
   const chooseStyle = (next: TimerStyle) => {
     setTimerStyle(next);
     TaskBridge.setSetting('timerStyle', next).catch(() => {});
+  };
+  const chooseGrass = (next: GrassColor) => {
+    setGrassColor(next);
+    TaskBridge.setSetting('grassColor', next).catch(() => {});
+  };
+  const togglePlant = () => {
+    const next = !planted;
+    setHistory((h) => ({
+      ...h,
+      planted: next ? [...h.planted, day.day] : h.planted.filter((d) => d !== day.day),
+    }));
+    TaskBridge.setPlanted(day.day, next).catch(() => {});
   };
 
   // 컴포넌트가 아니라 함수로 그려서, 입력 중에 TextInput이 다시 마운트되지 않게 한다.
   const renderTasks = () => (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.date}>{day.day.replace(/-/g, '. ')}</Text>
-        <Text style={styles.title}>퇴근 후, 딱 3가지만</Text>
-        <Text style={styles.subtitle}>
-          {filled.length === 0
-            ? '오늘 집에 가서 할 일을 적어봐요.'
-            : doneCount === filled.length
-              ? '오늘 할 일 끝! 푹 쉬어요 🎉'
-              : `${filled.length}개 중 ${doneCount}개 완료`}
-        </Text>
+        <View style={styles.dateRow}>
+          <Text style={styles.date}>{formatDay(day.day)}</Text>
+          {day.day !== today ? (
+            <Pressable hitSlop={8} onPress={() => selectDay(today)}>
+              <Text style={styles.todayLink}>오늘로</Text>
+            </Pressable>
+          ) : null}
+        </View>
 
         <View style={styles.card}>
           {rows.map((task, i) => (
@@ -185,84 +224,59 @@ function Home() {
             </Pressable>
           ) : null}
         </View>
-        <Text style={styles.hint}>
-          잠금화면 위젯에는 3개, 홈 화면·오늘 보기 위젯에는 {MAX_TASKS}개까지 보여요.
-        </Text>
+
+        <Pressable
+          disabled={isFuture}
+          onPress={togglePlant}
+          style={[
+            styles.plant,
+            { borderColor: GRASS_COLORS[grassColor] },
+            planted && { backgroundColor: GRASS_COLORS[grassColor] },
+            isFuture && { opacity: 0.35 },
+          ]}>
+          <Text style={[styles.plantText, { color: planted ? '#FFF' : GRASS_COLORS[grassColor] }]}>
+            {planted ? '🌱 잔디 심었어요' : '잔디심기'}
+          </Text>
+        </Pressable>
+
+        <View style={styles.block}>
+          <Calendar selected={day.day} today={today} marked={marked} accent={ACCENT} onSelect={selectDay} />
+        </View>
+
+        <View style={styles.block}>
+          <Grass history={history} today={today} color={grassColor} onColorChange={chooseGrass} />
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 
   const renderTimer = () => (
-    <ScrollView contentContainerStyle={styles.content}>
-      {landscape ? null : <Text style={styles.title}>뽀모도로</Text>}
-      <View style={[styles.card, styles.timerCard]}>
-        <View style={styles.segment}>
-          {(['focus', 'break'] as Phase[]).map((p) => (
-            <Pressable
-              key={p}
-              disabled={session != null}
-              onPress={() => setPhase(p)}
-              style={[styles.segmentItem, phase === p && styles.segmentOn]}>
-              <Text style={[styles.segmentText, phase === p && styles.segmentTextOn]}>
-                {p === 'focus' ? '집중 25분' : '휴식 5분'}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <View style={[styles.dial, landscape && { marginVertical: 12 }]}>
-          <TimerDial variant={timerStyle} progress={progress} label={timerLabel} size={dialSize} />
-        </View>
-
-        {landscape ? null : filled.length > 0 && !session ? (
-          <View style={styles.chips}>
-            {filled.map((t) => (
-              <Pressable
-                key={t.id}
-                onPress={() => setFocusTaskId(focusTaskId === t.id ? null : t.id)}
-                style={[styles.chip, focusTaskId === t.id && styles.chipOn]}>
-                <Text style={[styles.chipText, focusTaskId === t.id && styles.chipTextOn]} numberOfLines={1}>
-                  {t.title}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : session?.taskTitle ? (
-          <Text style={styles.focusLabel}>지금: {session.taskTitle}</Text>
-        ) : null}
-
+    <View style={[styles.timerPane, landscape && { paddingVertical: 12 }]}>
+      <DialPager
+        value={timerStyle}
+        onChange={chooseStyle}
+        horizontal={!landscape}
+        progress={progress}
+        label={timerLabel}
+        accent={ACCENT}
+      />
+      <View style={styles.buttonRow}>
         {!session ? (
-          <Pressable style={styles.primary} onPress={onStart}>
+          <Pressable style={[styles.primary, { flex: 1 }]} onPress={onStart}>
             <Text style={styles.primaryText}>시작</Text>
           </Pressable>
-        ) : finished ? (
-          <View style={styles.buttonRow}>
-            <Pressable style={[styles.primary, { flex: 1 }]} onPress={onNext}>
-              <Text style={styles.primaryText}>{session.phase === 'focus' ? '5분 쉬기' : '다시 집중'}</Text>
+        ) : (
+          <>
+            <Pressable style={[styles.primary, { flex: 1 }]} onPress={onStart}>
+              <Text style={styles.primaryText}>다시 집중</Text>
             </Pressable>
             <Pressable style={[styles.secondary, { flex: 1 }]} onPress={onStop}>
               <Text style={styles.secondaryText}>그만하기</Text>
             </Pressable>
-          </View>
-        ) : (
-          <Pressable style={styles.secondary} onPress={onStop}>
-            <Text style={styles.secondaryText}>중지</Text>
-          </Pressable>
+          </>
         )}
       </View>
-
-      <Text style={styles.section}>타이머 디자인</Text>
-      <View style={styles.styleRow}>
-        {TIMER_STYLES.map((v) => (
-          <Pressable key={v} onPress={() => chooseStyle(v)} style={styles.styleItem}>
-            <View style={[styles.stylePreview, timerStyle === v && styles.stylePreviewOn]}>
-              <TimerDial variant={v} progress={0.72} size={44} />
-            </View>
-            <Text style={[styles.styleName, timerStyle === v && styles.styleNameOn]}>{TIMER_STYLE_NAMES[v]}</Text>
-          </Pressable>
-        ))}
-      </View>
-    </ScrollView>
+    </View>
   );
 
   return (
@@ -313,12 +327,12 @@ function Home() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F6F5F2' },
+  root: { flex: 1, backgroundColor: '#FFF' },
   content: { padding: 20, paddingBottom: 60 },
-  date: { color: '#8E8E93', fontSize: 14, fontWeight: '600' },
-  title: { fontSize: 28, fontWeight: '800', color: '#1C1C1E', marginTop: 4, marginBottom: 4 },
-  subtitle: { fontSize: 15, color: '#636366', marginTop: 6, marginBottom: 18 },
-  card: { backgroundColor: '#FFF', borderRadius: 18, paddingHorizontal: 16 },
+  dateRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 8, marginBottom: 14 },
+  date: { fontSize: 24, fontWeight: '800', color: '#1C1C1E' },
+  todayLink: { color: ACCENT, fontSize: 15, fontWeight: '700' },
+  card: { backgroundColor: '#FFF', borderRadius: 18, paddingHorizontal: 16, borderWidth: 1, borderColor: '#EDEDF0' },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E5EA' },
   check: {
@@ -335,49 +349,23 @@ const styles = StyleSheet.create({
   input: { flex: 1, fontSize: 17, color: '#1C1C1E', paddingVertical: 2 },
   inputDone: { color: '#AEAEB2', textDecorationLine: 'line-through' },
   addText: { color: ACCENT, fontSize: 15, fontWeight: '600', paddingLeft: 38 },
-  hint: { color: '#8E8E93', fontSize: 12, marginTop: 8, marginLeft: 4 },
-  section: { fontSize: 20, fontWeight: '800', color: '#1C1C1E', marginTop: 28, marginBottom: 12 },
-  timerCard: { paddingVertical: 20, alignItems: 'stretch' },
-  segment: { flexDirection: 'row', backgroundColor: '#F2F2F7', borderRadius: 10, padding: 3 },
-  segmentItem: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
-  segmentOn: { backgroundColor: '#FFF' },
-  segmentText: { color: '#8E8E93', fontWeight: '600' },
-  segmentTextOn: { color: '#1C1C1E' },
-  dial: { alignItems: 'center', marginVertical: 20 },
-  styleRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  styleItem: { alignItems: 'center', gap: 6 },
-  stylePreview: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFF',
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  stylePreviewOn: { borderColor: ACCENT },
-  styleName: { fontSize: 12, color: '#8E8E93' },
-  styleNameOn: { color: ACCENT, fontWeight: '700' },
+  plant: { marginTop: 14, borderRadius: 14, borderWidth: 2, paddingVertical: 13, alignItems: 'center' },
+  plantText: { fontSize: 17, fontWeight: '800' },
+  block: { marginTop: 32 },
+  timerPane: { flex: 1, paddingHorizontal: 20, paddingBottom: 20 },
   split: { flex: 1, flexDirection: 'row' },
   splitDivider: { width: StyleSheet.hairlineWidth, backgroundColor: '#E5E5EA', marginVertical: 20 },
   tabBar: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#E5E5EA',
-    backgroundColor: '#FBFAF8',
+    backgroundColor: '#FFF',
     paddingTop: 8,
   },
   tabItem: { flex: 1, alignItems: 'center', gap: 2, paddingBottom: 4 },
   tabText: { fontSize: 11, fontWeight: '600' },
   tabDot: { position: 'absolute', top: 0, right: '38%', width: 7, height: 7, borderRadius: 4, backgroundColor: ACCENT },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginBottom: 16 },
-  chip: { borderWidth: 1, borderColor: '#E5E5EA', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6, maxWidth: 160 },
-  chipOn: { backgroundColor: '#FFF1EB', borderColor: ACCENT },
-  chipText: { color: '#636366', fontSize: 13 },
-  chipTextOn: { color: ACCENT, fontWeight: '700' },
-  focusLabel: { textAlign: 'center', color: '#636366', marginBottom: 16 },
-  buttonRow: { flexDirection: 'row', gap: 10 },
+  buttonRow: { flexDirection: 'row', gap: 10, marginTop: 16 },
   primary: { backgroundColor: ACCENT, borderRadius: 14, paddingVertical: 15, alignItems: 'center' },
   primaryText: { color: '#FFF', fontSize: 17, fontWeight: '700' },
   secondary: { backgroundColor: '#F2F2F7', borderRadius: 14, paddingVertical: 15, alignItems: 'center' },

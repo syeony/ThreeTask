@@ -3,6 +3,13 @@ import { NativeModules, Platform } from 'react-native';
 export type Task = { id: string; title: string; done: boolean };
 export type DayTasks = { day: string; tasks: Task[] };
 
+export type History = {
+  /** 'yyyy-MM-dd' → 그날 할 일 (오늘 포함) */
+  days: Record<string, DayTasks>;
+  /** [잔디심기]를 누른 날짜 */
+  planted: string[];
+};
+
 export type Phase = 'focus' | 'break';
 export type PomodoroSession = {
   phase: Phase;
@@ -21,6 +28,10 @@ export const DURATIONS: Record<Phase, number> = {
 type Bridge = {
   getTasks(): Promise<DayTasks>;
   saveTasks(value: DayTasks): Promise<void>;
+  getDay(day: string): Promise<DayTasks>;
+  saveDay(value: DayTasks): Promise<void>;
+  getHistory(): Promise<History>;
+  setPlanted(day: string, planted: boolean): Promise<void>;
   getPomodoro(): Promise<PomodoroSession | null>;
   startPomodoro(phase: Phase, taskTitle: string, durationSeconds: number): Promise<PomodoroSession>;
   stopPomodoro(): Promise<void>;
@@ -34,7 +45,7 @@ type Bridge = {
  */
 const native: Bridge | undefined = NativeModules.ThreeTaskBridge;
 
-function todayKey(now = new Date()) {
+export function todayKey(now = new Date()) {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
 }
@@ -44,6 +55,12 @@ let fallbackTasks: DayTasks = {
   day: todayKey(),
   tasks: [0, 1, 2, 3, 4].map((i) => ({ id: `t${i}`, title: '', done: false })),
 };
+const emptyDay = (day: string): DayTasks => ({
+  day,
+  tasks: [0, 1, 2, 3, 4].map((i) => ({ id: `t${i}`, title: '', done: false })),
+});
+const fallbackDays: Record<string, DayTasks> = {};
+const fallbackPlanted = new Set<string>();
 let fallbackSession: PomodoroSession | null = null;
 const fallbackSettings: Record<string, string> = {};
 
@@ -52,6 +69,29 @@ export const TaskBridge = {
   saveTasks: (value: DayTasks): Promise<void> => {
     if (native) return native.saveTasks(value);
     fallbackTasks = value;
+    return Promise.resolve();
+  },
+  getDay: (day: string): Promise<DayTasks> => {
+    if (native) return native.getDay(day);
+    return Promise.resolve(day === fallbackTasks.day ? fallbackTasks : (fallbackDays[day] ?? emptyDay(day)));
+  },
+  saveDay: (value: DayTasks): Promise<void> => {
+    if (native) return native.saveDay(value);
+    if (value.day === fallbackTasks.day) fallbackTasks = value;
+    else fallbackDays[value.day] = value;
+    return Promise.resolve();
+  },
+  getHistory: (): Promise<History> => {
+    if (native) return native.getHistory();
+    return Promise.resolve({
+      days: { ...fallbackDays, [fallbackTasks.day]: fallbackTasks },
+      planted: [...fallbackPlanted],
+    });
+  },
+  setPlanted: (day: string, planted: boolean): Promise<void> => {
+    if (native) return native.setPlanted(day, planted);
+    if (planted) fallbackPlanted.add(day);
+    else fallbackPlanted.delete(day);
     return Promise.resolve();
   },
   getPomodoro: (): Promise<PomodoroSession | null> =>

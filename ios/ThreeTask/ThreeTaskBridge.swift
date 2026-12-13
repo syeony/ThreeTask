@@ -34,6 +34,44 @@ class ThreeTaskBridge: NSObject {
     resolve(nil)
   }
 
+  // MARK: 날짜별 할 일, 잔디
+
+  @objc func getDay(
+    _ day: String, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock
+  ) {
+    resolve(Self.toJSONObject(SharedStore.loadDay(day)))
+  }
+
+  @objc func saveDay(
+    _ value: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock
+  ) {
+    guard let data = try? JSONSerialization.data(withJSONObject: value),
+          let decoded = try? JSONDecoder().decode(DayTasks.self, from: data)
+    else {
+      reject("invalid_tasks", "할 일 데이터 형식이 올바르지 않아요", nil)
+      return
+    }
+    if SharedStore.saveDay(decoded) {
+      WidgetCenter.shared.reloadAllTimelines()
+    }
+    resolve(nil)
+  }
+
+  @objc func getHistory(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+    resolve([
+      "days": Self.toJSONObject(SharedStore.allDays()) ?? [:],
+      "planted": SharedStore.plantedDays,
+    ])
+  }
+
+  @objc func setPlanted(
+    _ day: String, planted: Bool,
+    resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock
+  ) {
+    SharedStore.setPlanted(day, planted)
+    resolve(nil)
+  }
+
   // MARK: 설정 (타이머 디자인 등, 문자열 값)
 
   @objc func getSetting(
@@ -108,8 +146,8 @@ class ThreeTaskBridge: NSObject {
     center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
       guard granted else { return }
       let content = UNMutableNotificationContent()
-      content.title = phase == "focus" ? "집중 끝! 🎉" : "쉬는 시간 끝"
-      content.body = phase == "focus" ? "5분만 쉬었다가 다시 해봐요." : "다시 한 번 집중해볼까요?"
+      content.title = "집중 끝! 🎉"
+      content.body = "잠깐 쉬었다가 다시 집중해 봐요."
       content.sound = .default
       let interval = max(1, date.timeIntervalSinceNow)
       let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
