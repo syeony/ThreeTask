@@ -35,7 +35,7 @@ export function DialPager({ value, onChange, horizontal, progress, label, digits
   const scroll = useRef<ScrollViewInstance>(null);
   const index = Math.max(0, TIMER_STYLES.indexOf(value));
   const page = box ? (horizontal ? box.w : box.h) : 0;
-  const dialSize = box ? Math.min(box.w - 48, box.h - 40, 320) : 0;
+  const dialSize = box ? Math.min(box.w - 24, box.h - 32, 440) : 0;
   const at = (i: number) => (horizontal ? { x: i * page, y: 0 } : { x: 0, y: i * page });
 
   const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
