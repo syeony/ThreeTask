@@ -21,6 +21,8 @@ RCT_EXTERN_METHOD(saveDay:(NSDictionary *)value
 RCT_EXTERN_METHOD(getHistory:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(haptic:(NSString *)kind)
+
 RCT_EXTERN_METHOD(setPlanted:(NSString *)day
                   planted:(BOOL)planted
                   resolver:(RCTPromiseResolveBlock)resolve

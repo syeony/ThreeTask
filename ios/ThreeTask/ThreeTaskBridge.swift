@@ -1,6 +1,7 @@
 import ActivityKit
 import Foundation
 import React
+import UIKit
 import UserNotifications
 import WidgetKit
 
@@ -70,6 +71,17 @@ class ThreeTaskBridge: NSObject {
   ) {
     SharedStore.setPlanted(day, planted)
     resolve(nil)
+  }
+
+  /// 짧은 햅틱. kind: "success"(성공 진동) | "light"(가벼운 톡)
+  @objc func haptic(_ kind: String) {
+    DispatchQueue.main.async {
+      if kind == "success" {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+      } else {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+      }
+    }
   }
 
   // MARK: 설정 (타이머 디자인 등, 문자열 값)

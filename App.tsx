@@ -19,6 +19,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import LottieView from 'lottie-react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Calendar } from './src/Calendar';
@@ -107,6 +108,8 @@ function Home() {
   const [tab, setTab] = useState<Tab>('tasks');
   const [timerStyle, setTimerStyle] = useState<TimerStyle>('ring');
   const [darkMode, setDarkMode] = useState(false);
+  /** 토마토를 심을 때마다 1씩 올려 폭죽 애니메이션을 처음부터 다시 튼다 (0이면 숨김) */
+  const [confetti, setConfetti] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [grassColor, setGrassColor] = useState<GrassColor>('red');
   const [minutes, setMinutes] = useState(STEP_MINUTES);
@@ -162,11 +165,14 @@ function Home() {
   useEffect(() => {
     refresh();
     // 위젯에서 체크하고 앱으로 돌아왔을 때 다시 읽는다.
+    // 홈으로 나갈 때는 입력 중이던 내용을 바로 저장해 위젯이 곧바로 바뀌게 한다.
+    // (백그라운드에서는 JS 타이머가 멈춰 0.4초 디바운스 저장이 앱을 다시 열 때까지 밀린다)
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') refresh();
+      else flush();
     });
     return () => sub.remove();
-  }, [refresh]);
+  }, [refresh, flush]);
 
   useEffect(() => {
     if (!session) return;
@@ -272,6 +278,10 @@ function Home() {
       planted: next ? [...h.planted, day.day] : h.planted.filter((d) => d !== day.day),
     }));
     TaskBridge.setPlanted(day.day, next).catch(() => {});
+    if (next) {
+      setConfetti((c) => c + 1);
+      TaskBridge.haptic('success');
+    }
   };
 
   // 컴포넌트가 아니라 함수로 그려서, 입력 중에 TextInput이 다시 마운트되지 않게 한다.
@@ -336,7 +346,7 @@ function Home() {
           disabled={isFuture}
           onPress={togglePlant}
           style={[styles.plant, { backgroundColor: planted ? SOIL : accent }, isFuture && { opacity: 0.35 }]}>
-          <Text style={styles.plantText}>{planted ? '다시 파내기' : '🍅 토마토 심기'}</Text>
+          <Text style={styles.plantText}>{planted ? '다시 파내기' : '토마토 심기'}</Text>
         </Pressable>
 
         <View style={styles.block}>
@@ -352,6 +362,9 @@ function Home() {
 
   const canExtend = minutes < MAX_MINUTES;
   const extend = () => setMinutes(Math.min(MAX_MINUTES, minutes + STEP_MINUTES));
+  /** 너무 많이 늘렸을 때 처음 시간(30분)으로 되돌린다 */
+  const canReset = minutes > STEP_MINUTES;
+  const resetMinutes = () => setMinutes(STEP_MINUTES);
 
   // 가로: 버튼을 타이머 왼쪽에 동그란 아이콘으로 세로로 늘어놓아 타이머를 크게 둔다.
   const renderTimerLandscape = () => (
@@ -384,6 +397,14 @@ function Home() {
             <Text style={[styles.roundText, dark && styles.textOnDark]}>+{STEP_MINUTES}</Text>
           </Pressable>
         )}
+        {!session && !paused && canReset ? (
+          <Pressable
+            accessibilityLabel={`${STEP_MINUTES}분으로 되돌리기`}
+            style={[styles.round, styles.roundGhost, dark && styles.ghostDark]}
+            onPress={resetMinutes}>
+            <TimerIcon name="replay" color={dark ? '#FFF' : '#3A3A3C'} />
+          </Pressable>
+        ) : null}
       </View>
       <DialPager
         value={timerStyle}
@@ -433,15 +454,16 @@ function Home() {
         ) : null}
       </View>
       {!session && !paused ? (
-        <Pressable
-          hitSlop={8}
-          disabled={!canExtend}
-          onPress={extend}
-          style={styles.extend}>
-          <Text style={[styles.extendText, !canExtend && { opacity: 0.35 }]}>
-            {STEP_MINUTES}분 늘리기
-          </Text>
-        </Pressable>
+        <View style={styles.extendRow}>
+          <Pressable hitSlop={8} disabled={!canExtend} onPress={extend}>
+            <Text style={[styles.extendText, !canExtend && { opacity: 0.35 }]}>{STEP_MINUTES}분 늘리기</Text>
+          </Pressable>
+          {canReset ? (
+            <Pressable hitSlop={8} onPress={resetMinutes}>
+              <Text style={styles.extendText}>{STEP_MINUTES}분으로 되돌리기</Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
@@ -529,6 +551,19 @@ function Home() {
           </View>
         </>
       )}
+      {confetti > 0 ? (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <LottieView
+            key={confetti}
+            source={require('./assets/confetti.json')}
+            autoPlay
+            loop={false}
+            resizeMode="cover"
+            onAnimationFinish={() => setConfetti(0)}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+      ) : null}
       <Modal visible={settingsOpen} transparent animationType="fade" onRequestClose={() => setSettingsOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setSettingsOpen(false)}>
           <Pressable style={[styles.sheet, darkMode && styles.sheetDark]} onPress={() => {}}>
@@ -605,7 +640,7 @@ const styles = StyleSheet.create({
   tabItem: { flex: 1, alignItems: 'center', gap: 2, paddingBottom: 4 },
   tabText: { fontSize: 11, fontWeight: '600' },
   tabDot: { position: 'absolute', top: 0, right: '38%', width: 7, height: 7, borderRadius: 4, },
-  extend: { alignSelf: 'center', marginTop: 12 },
+  extendRow: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: 12 },
   extendText: { fontSize: 14, color: '#8E8E93', textDecorationLine: 'underline' },
   handleArea: { width: 28, alignItems: 'center', justifyContent: 'center' },
   handle: { width: 5, height: 56, borderRadius: 3, opacity: 0.5 },

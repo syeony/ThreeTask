@@ -32,6 +32,7 @@ type Bridge = {
   saveDay(value: DayTasks): Promise<void>;
   getHistory(): Promise<History>;
   setPlanted(day: string, planted: boolean): Promise<void>;
+  haptic(kind: string): void;
   getPomodoro(): Promise<PomodoroSession | null>;
   startPomodoro(phase: Phase, taskTitle: string, durationSeconds: number): Promise<PomodoroSession>;
   stopPomodoro(): Promise<void>;
@@ -94,6 +95,8 @@ export const TaskBridge = {
     else fallbackPlanted.delete(day);
     return Promise.resolve();
   },
+  /** 짧은 햅틱 진동 */
+  haptic: (kind: 'success' | 'light' = 'success') => native?.haptic(kind),
   getPomodoro: (): Promise<PomodoroSession | null> =>
     native?.getPomodoro() ?? Promise.resolve(fallbackSession),
   startPomodoro: (phase: Phase, taskTitle: string, seconds = DURATIONS[phase]): Promise<PomodoroSession> => {
