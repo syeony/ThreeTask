@@ -32,6 +32,7 @@ class ThreeTaskBridge: NSObject {
     }
     SharedStore.save(decoded)
     WidgetCenter.shared.reloadAllTimelines()
+    CloudSync.push()
     resolve(nil)
   }
 
@@ -55,6 +56,7 @@ class ThreeTaskBridge: NSObject {
     if SharedStore.saveDay(decoded) {
       WidgetCenter.shared.reloadAllTimelines()
     }
+    CloudSync.push()
     resolve(nil)
   }
 
@@ -70,7 +72,17 @@ class ThreeTaskBridge: NSObject {
     resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock
   ) {
     SharedStore.setPlanted(day, planted)
+    CloudSync.push()
     resolve(nil)
+  }
+
+  /// iCloud에서 기록을 가져온다. 폰에 기록이 하나도 없을 때(새로 설치, 새 폰)만 덮어쓴다.
+  /// 복원했으면 true. 아니면 지금 폰의 기록을 iCloud에 올려 둔다.
+  @objc func syncFromCloud(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+    CloudSync.start()
+    let restored = CloudSync.restoreIfNeeded()
+    if !restored { CloudSync.push() }
+    resolve(restored)
   }
 
   /// 짧은 햅틱. kind: "success"(성공 진동) | "light"(가벼운 톡)
@@ -97,6 +109,7 @@ class ThreeTaskBridge: NSObject {
     resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock
   ) {
     SharedStore.defaults.set(value, forKey: "setting.\(key)")
+    if CloudSync.keys.contains("setting.\(key)") { CloudSync.push() }
     resolve(nil)
   }
 
@@ -170,5 +183,63 @@ class ThreeTaskBridge: NSObject {
   private static func toJSONObject<T: Encodable>(_ value: T) -> Any? {
     guard let data = try? JSONEncoder().encode(value) else { return nil }
     return try? JSONSerialization.jsonObject(with: data)
+  }
+}
+
+/// iCloud 키-값 저장소(NSUbiquitousKeyValueStore)로 기록을 백업한다.
+/// - 데이터는 사용자 본인의 iCloud 계정에 저장되고, 앱을 지웠다 깔거나 폰을 바꿔도 남는다.
+/// - 폰(App Group)이 원본이다. iCloud는 폰에 기록이 하나도 없을 때만 복원용으로 쓴다.
+/// - 앱 하나당 1MB까지라, 할 일·잔디 몇 년치는 충분히 들어간다.
+enum CloudSync {
+  static let keys = [
+    SharedStore.tasksKey, SharedStore.historyKey, SharedStore.plantedKey,
+    "setting.themeColor", "setting.timerStyle", "setting.darkMode",
+  ]
+  private static var store: NSUbiquitousKeyValueStore { .default }
+  private static var started = false
+
+  /// 다른 기기나 첫 동기화로 iCloud 값이 늦게 내려오면 그때 복원한다.
+  static func start() {
+    guard !started else { return }
+    started = true
+    NotificationCenter.default.addObserver(
+      forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store, queue: .main
+    ) { _ in restoreIfNeeded() }
+    store.synchronize()
+  }
+
+  /// 폰에 할 일·잔디 기록이 하나도 없는지
+  static var localIsEmpty: Bool {
+    SharedStore.plantedDays.isEmpty
+      && SharedStore.allDays().values.allSatisfy { day in
+        day.tasks.allSatisfy { $0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+      }
+  }
+
+  private static var cloudHasData: Bool {
+    store.object(forKey: SharedStore.historyKey) != nil
+      || store.object(forKey: SharedStore.plantedKey) != nil
+      || store.object(forKey: SharedStore.tasksKey) != nil
+  }
+
+  /// 폰의 기록을 iCloud에 올린다. 빈 폰이 iCloud 백업을 덮어쓰지 않게, 기록이 있을 때만 올린다.
+  static func push() {
+    guard !localIsEmpty else { return }
+    let local = SharedStore.defaults
+    for key in keys {
+      if let value = local.object(forKey: key) { store.set(value, forKey: key) }
+    }
+    store.synchronize()
+  }
+
+  @discardableResult
+  static func restoreIfNeeded() -> Bool {
+    guard localIsEmpty, cloudHasData else { return false }
+    let local = SharedStore.defaults
+    for key in keys {
+      if let value = store.object(forKey: key) { local.set(value, forKey: key) }
+    }
+    WidgetCenter.shared.reloadAllTimelines()
+    return true
   }
 }

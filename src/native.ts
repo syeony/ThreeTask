@@ -33,6 +33,7 @@ type Bridge = {
   getHistory(): Promise<History>;
   setPlanted(day: string, planted: boolean): Promise<void>;
   haptic(kind: string): void;
+  syncFromCloud(): Promise<boolean>;
   getPomodoro(): Promise<PomodoroSession | null>;
   startPomodoro(phase: Phase, taskTitle: string, durationSeconds: number): Promise<PomodoroSession>;
   stopPomodoro(): Promise<void>;
@@ -95,6 +96,8 @@ export const TaskBridge = {
     else fallbackPlanted.delete(day);
     return Promise.resolve();
   },
+  /** iCloud 백업에서 복원한다. 폰에 기록이 없을 때만 복원하고, 복원했으면 true */
+  syncFromCloud: (): Promise<boolean> => native?.syncFromCloud() ?? Promise.resolve(false),
   /** 짧은 햅틱 진동 */
   haptic: (kind: 'success' | 'light' = 'success') => native?.haptic(kind),
   getPomodoro: (): Promise<PomodoroSession | null> =>

@@ -165,6 +165,16 @@ function Home() {
 
   useEffect(() => {
     refresh();
+    // 앱을 새로 깔았거나 폰을 바꿨으면 iCloud 백업에서 기록을 되살린다.
+    // iCloud 값은 처음 몇 초 늦게 내려올 수 있어 조금 뒤에 한 번 더 확인한다.
+    const restore = () =>
+      TaskBridge.syncFromCloud()
+        .then((restored) => {
+          if (restored) refresh();
+        })
+        .catch(() => {});
+    restore();
+    const retry = setTimeout(restore, 5000);
     // 위젯에서 체크하고 앱으로 돌아왔을 때 다시 읽는다.
     // 홈으로 나갈 때는 입력 중이던 내용을 바로 저장해 위젯이 곧바로 바뀌게 한다.
     // (백그라운드에서는 JS 타이머가 멈춰 0.4초 디바운스 저장이 앱을 다시 열 때까지 밀린다)
@@ -172,7 +182,10 @@ function Home() {
       if (state === 'active') refresh();
       else flush();
     });
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      clearTimeout(retry);
+    };
   }, [refresh, flush]);
 
   useEffect(() => {

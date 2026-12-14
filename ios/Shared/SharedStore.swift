@@ -18,11 +18,11 @@ enum SharedStore {
   static let appGroup = "group.com.syeony.threetask"
   /// 최대 할 일 개수. 잠금화면 위젯은 이 중 3개, 홈/오늘 보기 위젯은 전부 보여준다.
   static let taskCount = 5
-  private static let tasksKey = "dayTasks.v1"
+  static let tasksKey = "dayTasks.v1"
   /// 오늘이 아닌 날짜(지난 기록, 미리 적어 둔 계획)의 할 일. ['yyyy-MM-dd': DayTasks]
-  private static let historyKey = "dayHistory.v1"
+  static let historyKey = "dayHistory.v1"
   /// [잔디심기]를 누른 날짜 목록
-  private static let plantedKey = "plantedDays.v1"
+  static let plantedKey = "plantedDays.v1"
 
   static var defaults: UserDefaults {
     UserDefaults(suiteName: appGroup) ?? .standard

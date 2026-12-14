@@ -23,6 +23,9 @@ RCT_EXTERN_METHOD(getHistory:(RCTPromiseResolveBlock)resolve
 
 RCT_EXTERN_METHOD(haptic:(NSString *)kind)
 
+RCT_EXTERN_METHOD(syncFromCloud:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
 RCT_EXTERN_METHOD(setPlanted:(NSString *)day
                   planted:(BOOL)planted
                   resolver:(RCTPromiseResolveBlock)resolve
