@@ -106,8 +106,8 @@ function Home() {
   const [now, setNow] = useState(Date.now());
   const [extraRows, setExtraRows] = useState(0);
   const [tab, setTab] = useState<Tab>('tasks');
-  const [timerStyle, setTimerStyle] = useState<TimerStyle>('ring');
-  const [darkMode, setDarkMode] = useState(false);
+  const [timerStyle, setTimerStyle] = useState<TimerStyle>('bigTomato');
+  const [darkMode, setDarkMode] = useState(true);
   /** 토마토를 심을 때마다 1씩 올려 폭죽 애니메이션을 처음부터 다시 튼다 (0이면 숨김) */
   const [confetti, setConfetti] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -147,7 +147,8 @@ function Home() {
       TaskBridge.getSetting('timerPaused').catch(() => null),
       TaskBridge.getSetting('darkMode').catch(() => null),
     ]);
-    setDarkMode(darkSetting === '1');
+    // 기본은 다크 모드. 설정에서 끈 적이 있을 때만('0') 라이트로 보인다.
+    setDarkMode(darkSetting !== '0');
     setToday(todayKey());
     setDay(d);
     setHistory(h);
