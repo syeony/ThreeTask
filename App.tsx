@@ -34,7 +34,11 @@ const saveDay = (value: DayTasks) => TaskBridge.saveDay(value).catch(() => {});
 
 /** 시작 시간과 "30분 늘리기" 한 번에 늘어나는 시간(분) */
 const STEP_MINUTES = 30;
-const MAX_MINUTES = 180;
+/** 세밀하게 줄일 때 단위 */
+const TRIM_MINUTES = 10;
+const MIN_MINUTES = 10;
+/** 세 자리 분까지 */
+const MAX_MINUTES = 990;
 /** 심은 뒤 [다시 파내기] 버튼의 흙색 */
 const SOIL = '#8B5E3C';
 
@@ -376,8 +380,10 @@ function Home() {
 
   const canExtend = minutes < MAX_MINUTES;
   const extend = () => setMinutes(Math.min(MAX_MINUTES, minutes + STEP_MINUTES));
+  const canTrim = minutes > MIN_MINUTES;
+  const trim = () => setMinutes(Math.max(MIN_MINUTES, minutes - TRIM_MINUTES));
   /** 너무 많이 늘렸을 때 처음 시간(30분)으로 되돌린다 */
-  const canReset = minutes > STEP_MINUTES;
+  const canReset = minutes !== STEP_MINUTES;
   const resetMinutes = () => setMinutes(STEP_MINUTES);
 
   // 가로: 버튼을 타이머 왼쪽에 동그란 아이콘으로 세로로 늘어놓아 타이머를 크게 둔다.
@@ -411,6 +417,14 @@ function Home() {
             <Text style={[styles.roundText, dark && styles.textOnDark]}>+{STEP_MINUTES}</Text>
           </Pressable>
         )}
+        {!session && !paused ? (
+          <Pressable
+            disabled={!canTrim}
+            style={[styles.round, styles.roundGhost, dark && styles.ghostDark, !canTrim && { opacity: 0.35 }]}
+            onPress={trim}>
+            <Text style={[styles.roundText, dark && styles.textOnDark]}>−{TRIM_MINUTES}</Text>
+          </Pressable>
+        ) : null}
         {!session && !paused && canReset ? (
           <Pressable
             accessibilityLabel={`${STEP_MINUTES}분으로 되돌리기`}
@@ -469,12 +483,15 @@ function Home() {
       </View>
       {!session && !paused ? (
         <View style={styles.extendRow}>
+          <Pressable hitSlop={8} disabled={!canTrim} onPress={trim}>
+            <Text style={[styles.extendText, !canTrim && { opacity: 0.35 }]}>−{TRIM_MINUTES}분</Text>
+          </Pressable>
           <Pressable hitSlop={8} disabled={!canExtend} onPress={extend}>
-            <Text style={[styles.extendText, !canExtend && { opacity: 0.35 }]}>{STEP_MINUTES}분 늘리기</Text>
+            <Text style={[styles.extendText, !canExtend && { opacity: 0.35 }]}>+{STEP_MINUTES}분</Text>
           </Pressable>
           {canReset ? (
             <Pressable hitSlop={8} onPress={resetMinutes}>
-              <Text style={styles.extendText}>{STEP_MINUTES}분으로 되돌리기</Text>
+              <Text style={styles.extendText}>{STEP_MINUTES}분으로</Text>
             </Pressable>
           ) : null}
         </View>

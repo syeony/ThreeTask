@@ -1,4 +1,6 @@
 import ActivityKit
+import AlarmKit
+import SwiftUI
 import Foundation
 import React
 import UIKit
@@ -135,7 +137,17 @@ class ThreeTaskBridge: NSObject {
     ]
     SharedStore.defaults.set(session, forKey: Self.sessionKey)
 
-    scheduleNotification(phase: phase, at: endAt)
+    // iOS 26+: 시계 앱 알람처럼 무음 모드에서도 울리는 알람. 권한이 없거나 이전 iOS면 소리 나는 알림.
+    let endMs = endAt.timeIntervalSince1970 * 1000
+    Task {
+      if let alarmID = await PomodoroAlarm.schedule(at: endAt) {
+        // 알람을 거는 사이에 그만하기/잠시 정지를 눌렀으면 바로 취소한다.
+        let current = SharedStore.defaults.dictionary(forKey: Self.sessionKey)?["endAt"] as? Double
+        if current != endMs { PomodoroAlarm.cancel(alarmID) }
+      } else {
+        self.scheduleNotification(phase: phase, at: endAt)
+      }
+    }
 
     if ActivityAuthorizationInfo().areActivitiesEnabled {
       let state = PomodoroAttributes.ContentState(
@@ -159,6 +171,7 @@ class ThreeTaskBridge: NSObject {
   private func endEverything() {
     SharedStore.defaults.removeObject(forKey: Self.sessionKey)
     UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.notificationID])
+    PomodoroAlarm.cancelAll()
     Task {
       for activity in Activity<PomodoroAttributes>.activities {
         await activity.end(nil, dismissalPolicy: .immediate)
@@ -241,5 +254,56 @@ enum CloudSync {
     }
     WidgetCenter.shared.reloadAllTimelines()
     return true
+  }
+}
+
+@available(iOS 26.0, *)
+struct PomodoroAlarmMetadata: AlarmMetadata {}
+
+/// 뽀모도로가 끝나는 시각에 울리는 시스템 알람 (AlarmKit, iOS 26+).
+/// 시계 앱 알람처럼 전체 화면/잠금 화면에 뜨고, 무음 모드나 집중 모드에서도 소리가 난다.
+enum PomodoroAlarm {
+  private static let tomato = Color(red: 242 / 255, green: 85 / 255, blue: 60 / 255)
+
+  /// 알람을 건다. 성공하면 알람 ID, iOS 26 미만이거나 권한이 없으면 nil.
+  static func schedule(at date: Date) async -> UUID? {
+    guard #available(iOS 26.0, *) else { return nil }
+    let manager = AlarmManager.shared
+    var state = manager.authorizationState
+    if state == .notDetermined {
+      state = (try? await manager.requestAuthorization()) ?? .denied
+    }
+    guard state == .authorized else { return nil }
+
+    let title: LocalizedStringResource = "집중 끝! 🎉"
+    let alert: AlarmPresentation.Alert
+    if #available(iOS 26.1, *) {
+      alert = AlarmPresentation.Alert(title: title)
+    } else {
+      alert = AlarmPresentation.Alert(
+        title: title, stopButton: AlarmButton(text: "끄기", textColor: .white, systemImageName: "stop.circle"))
+    }
+    let attributes = AlarmAttributes<PomodoroAlarmMetadata>(
+      presentation: AlarmPresentation(alert: alert), tintColor: tomato)
+    let id = UUID()
+    do {
+      _ = try await manager.schedule(id: id, configuration: .alarm(schedule: .fixed(date), attributes: attributes))
+      return id
+    } catch {
+      return nil
+    }
+  }
+
+  static func cancel(_ id: UUID) {
+    guard #available(iOS 26.0, *) else { return }
+    try? AlarmManager.shared.cancel(id: id)
+  }
+
+  /// 이 앱이 건 알람을 모두 끈다 (그만하기, 잠시 정지, 새로 시작할 때).
+  static func cancelAll() {
+    guard #available(iOS 26.0, *) else { return }
+    for alarm in (try? AlarmManager.shared.alarms) ?? [] {
+      try? AlarmManager.shared.cancel(id: alarm.id)
+    }
   }
 }
