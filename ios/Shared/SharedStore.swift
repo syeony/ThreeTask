@@ -39,7 +39,8 @@ enum SharedStore {
     ) ?? date.addingTimeInterval(86_400)
   }
 
-  /// 날짜가 바뀌었으면 제목은 두고 체크만 풀어서 돌려준다.
+  /// 날짜가 바뀌었으면 지난 날은 기록으로 옮기고, 오늘은 미리 적어 둔 계획이나 빈 목록으로 시작한다.
+  /// 지난 날 할 일은 했든 안 했든 다음 날로 넘어가지 않는다.
   static func load(now: Date = Date()) -> DayTasks {
     let today = dayKey(now)
     var value = DayTasks(day: today, tasks: [])
@@ -55,7 +56,7 @@ enum SharedStore {
       if let planned = history.removeValue(forKey: today) {
         value = DayTasks(day: today, tasks: normalized(planned.tasks))
       } else {
-        value = rolledOver(value, to: today)
+        value = DayTasks(day: today, tasks: normalized([]))
       }
       saveHistory(history)
       save(value)
@@ -139,8 +140,9 @@ enum SharedStore {
     }
   }
 
-  static func rolledOver(_ value: DayTasks, to day: String) -> DayTasks {
-    DayTasks(day: day, tasks: value.tasks.map { DayTask(id: $0.id, title: $0.title, done: false) })
+  /// 아직 오지 않은 날을 열었을 때 보일 목록: 미리 적어 둔 계획이 있으면 그것, 없으면 빈 목록.
+  static func planned(for day: String) -> DayTasks {
+    DayTasks(day: day, tasks: normalized(loadHistory()[day]?.tasks ?? []))
   }
 
   private static func normalized(_ tasks: [DayTask]) -> [DayTask] {

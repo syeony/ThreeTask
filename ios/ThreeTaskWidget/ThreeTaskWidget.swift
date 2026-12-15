@@ -29,9 +29,9 @@ struct TasksProvider: TimelineProvider {
   func getTimeline(in context: Context, completion: @escaping (Timeline<TasksEntry>) -> Void) {
     let now = Date()
     let value = SharedStore.load(now: now)
-    // 자정이 되면 앱을 열지 않아도 체크가 풀린 화면으로 바뀌도록 다음 항목을 예약한다.
+    // 자정이 되면 앱을 열지 않아도 다음 날 목록(미리 적어 둔 계획이나 빈 목록)으로 바뀌도록 다음 항목을 예약한다.
     let midnight = SharedStore.nextMidnight(after: now)
-    let tomorrow = SharedStore.rolledOver(value, to: SharedStore.dayKey(midnight))
+    let tomorrow = SharedStore.planned(for: SharedStore.dayKey(midnight))
     completion(
       Timeline(
         entries: [TasksEntry(date: now, value: value), TasksEntry(date: midnight, value: tomorrow)],
