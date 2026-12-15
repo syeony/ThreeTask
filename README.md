@@ -117,3 +117,5 @@ Xcode에서 `ios/ThreeTask.xcworkspace`를 열고 실행하세요.
 
 - Nunito 폰트: SIL Open Font License 1.1 (`ios/ThreeTask/Fonts/Nunito-OFL.txt`)
 - 폭죽 애니메이션: [LottieFiles](https://lottiefiles.com)의 무료 애니메이션 (Lottie Simple License)
+
+[개인정보 처리방침](PRIVACY.md)
