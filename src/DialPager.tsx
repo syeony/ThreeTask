@@ -35,7 +35,8 @@ export function DialPager({ value, onChange, horizontal, progress, label, digits
   const scroll = useRef<ScrollViewInstance>(null);
   const index = Math.max(0, TIMER_STYLES.indexOf(value));
   const page = box ? (horizontal ? box.w : box.h) : 0;
-  const dialSize = box ? Math.min(box.w - 24, box.h - 32, 440) : 0;
+  // 폰에서는 화면 폭에 맞춰지고, 아이패드처럼 큰 화면에서는 760까지 커진다.
+  const dialSize = box ? Math.min(box.w - 24, box.h - 32, 760) : 0;
   const at = (i: number) => (horizontal ? { x: i * page, y: 0 } : { x: 0, y: i * page });
 
   const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
