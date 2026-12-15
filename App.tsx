@@ -612,7 +612,8 @@ function Home() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFF' },
-  content: { padding: 20, paddingBottom: 60 },
+  // 아이패드처럼 넓은 화면에서는 가운데에 폰 폭 정도로만 그려서 늘어져 보이지 않게 한다.
+  content: { padding: 20, paddingBottom: 60, width: '100%', maxWidth: 720, alignSelf: 'center' },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   inkDark: { color: '#F2F2F7' },
   cardDark: { backgroundColor: '#1C1C1E', borderColor: '#2C2C2E' },
