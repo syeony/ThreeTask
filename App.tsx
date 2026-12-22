@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   AppState,
@@ -130,13 +130,16 @@ function Home() {
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
 
-  /** 입력 중이던 내용을 바로 저장한다 (날짜를 바꾸기 전 등). */
+  /** 입력 중이던 내용을 바로 저장한다 (날짜를 바꾸기 전 등).
+   *  글자를 칠 때는 달력 점·잔디(history)를 바로 고치지 않고, 여기서 저장할 때 한 번에 반영한다. */
   const flush = useCallback(async () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = null;
     const value = pending.current;
     pending.current = null;
-    if (value) await saveDay(value);
+    if (!value) return;
+    setHistory((h) => ({ ...h, days: { ...h.days, [value.day]: value } }));
+    await saveDay(value);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -200,7 +203,6 @@ function Home() {
 
   const update = (next: DayTasks, debounce = false) => {
     setDay(next);
-    setHistory((h) => ({ ...h, days: { ...h.days, [next.day]: next } }));
     if (saveTimer.current) clearTimeout(saveTimer.current);
     pending.current = next;
     if (debounce) {
@@ -210,13 +212,31 @@ function Home() {
     }
   };
 
-  const selectDay = async (key: string) => {
-    if (key === selected) return;
-    await flush();
-    setSelected(key);
-    setExtraRows(0);
-    setDay(await TaskBridge.getDay(key));
-  };
+  // 달력·잔디는 무거워서, 타이머가 0.25초마다 화면을 새로 그릴 때나 글자를 칠 때 다시 그리지 않도록
+  // 넘겨주는 값과 함수를 그대로 유지한다 (Calendar·Grass는 memo).
+  const selectDay = useCallback(
+    async (key: string) => {
+      if (key === selectedRef.current) return;
+      await flush();
+      setSelected(key);
+      setExtraRows(0);
+      setDay(await TaskBridge.getDay(key));
+    },
+    [flush]
+  );
+  const chooseGrass = useCallback((next: GrassColor) => {
+    setGrassColor(next);
+    TaskBridge.setSetting('themeColor', next).catch(() => {});
+  }, []);
+  const marked = useMemo(
+    () =>
+      new Set(
+        Object.values(history.days)
+          .filter((d) => d.tasks.some((t) => t.title.trim()))
+          .map((d) => d.day)
+      ),
+    [history.days]
+  );
 
   if (!day) return <View style={styles.root} />;
 
@@ -229,11 +249,6 @@ function Home() {
   const rows = day.tasks.slice(0, rowCount);
   const planted = history.planted.includes(day.day);
   const isFuture = day.day > today;
-  const marked = new Set(
-    Object.values(history.days)
-      .filter((d) => d.tasks.some((t) => t.title.trim()))
-      .map((d) => d.day)
-  );
 
   const savePaused = (value: Paused | null) => {
     setPaused(value);
@@ -284,10 +299,6 @@ function Home() {
   const chooseStyle = (next: TimerStyle) => {
     setTimerStyle(next);
     TaskBridge.setSetting('timerStyle', next).catch(() => {});
-  };
-  const chooseGrass = (next: GrassColor) => {
-    setGrassColor(next);
-    TaskBridge.setSetting('themeColor', next).catch(() => {});
   };
   const togglePlant = () => {
     const next = !planted;

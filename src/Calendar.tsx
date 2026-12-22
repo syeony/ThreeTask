@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -20,7 +20,7 @@ type Props = {
 };
 
 /** 한 달씩 넘겨 보는 달력. 날짜를 누르면 그날 할 일을 연다. */
-export function Calendar({ selected, today, marked, accent, dark = false, onSelect }: Props) {
+export const Calendar = memo(function CalendarView({ selected, today, marked, accent, dark = false, onSelect }: Props) {
   const ink = dark ? styles.inkDark : null;
   const [sy, sm] = selected.split('-').map(Number);
   const [month, setMonth] = useState({ y: sy, m: sm - 1 });
@@ -88,7 +88,7 @@ export function Calendar({ selected, today, marked, accent, dark = false, onSele
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },

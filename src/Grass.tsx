@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 
 import type { History } from './native';
@@ -38,7 +38,7 @@ type Props = {
 /**
  * 1년치 잔디. [잔디심기]를 누른 날만, 그날 완료한 할 일 수만큼 진하게 칠한다.
  */
-export function Grass({ history, today, color, onColorChange, dark = false }: Props) {
+export const Grass = memo(function GrassView({ history, today, color, onColorChange, dark = false }: Props) {
   const EMPTY = dark ? EMPTY_DARK : EMPTY_LIGHT;
   const thisYear = Number(today.slice(0, 4));
   const [year, setYear] = useState(thisYear);
@@ -157,7 +157,7 @@ export function Grass({ history, today, color, onColorChange, dark = false }: Pr
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
