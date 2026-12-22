@@ -360,7 +360,13 @@ function Home() {
                     true
                   )
                 }
-                style={[styles.input, ink, task.done && styles.inputDone, task.done && darkMode && styles.inputDoneDark]}
+                // 빈 칸(안내 문구)에는 취소선을 긋지 않는다. iOS 입력칸은 취소선 스타일을 빼기만 하면
+                // 이전 취소선이 남아 안내 문구에까지 그어지므로 'none'을 직접 넣어 지운다.
+                style={[
+                  styles.input,
+                  ink,
+                  task.done && task.title.trim() ? [styles.inputDone, darkMode && styles.inputDoneDark] : styles.inputPlain,
+                ]}
               />
             </View>
           ))}
@@ -656,6 +662,7 @@ const styles = StyleSheet.create({
   checkMark: { color: '#FFF', fontWeight: '800', fontSize: 15 },
   input: { flex: 1, fontSize: 17, color: '#1C1C1E', paddingVertical: 2 },
   inputDone: { color: '#AEAEB2', textDecorationLine: 'line-through' },
+  inputPlain: { textDecorationLine: 'none' },
   addText: { fontSize: 15, fontWeight: '600', paddingLeft: 38 },
   plant: { marginTop: 14, borderRadius: 14, height: 52, alignItems: 'center', justifyContent: 'center' },
   plantText: { fontSize: 17, lineHeight: 22, fontWeight: '800', color: '#FFF' },
