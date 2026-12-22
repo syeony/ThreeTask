@@ -5,6 +5,7 @@ import WidgetKit
 struct ThreeTaskWidgetBundle: WidgetBundle {
   var body: some Widget {
     ThreeTaskWidget()
+    ThreeTaskMoreWidget()
     PomodoroLiveActivity()
   }
 }
