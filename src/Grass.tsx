@@ -83,7 +83,7 @@ export const Grass = memo(function GrassView({ history, today, color, onColorCha
     <View>
       <View style={styles.header}>
         <Text style={[styles.title, dark && styles.inkDark]}>
-          {year}년 잔디 <Text style={styles.count}>{plantedCount}일</Text>
+          {year}년 토마토밭 <Text style={styles.count}>{plantedCount}일</Text>
         </Text>
         <View style={styles.arrows}>
           <Pressable hitSlop={10} onPress={() => setYear(year - 1)}>

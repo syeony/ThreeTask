@@ -1,5 +1,5 @@
-import { memo, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo, useEffect, useMemo, useRef } from 'react';
+import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -8,25 +8,45 @@ export function dayKey(y: number, m: number, d: number) {
   return `${y}-${p(m + 1)}-${p(d)}`;
 }
 
+export type Month = { y: number; m: number };
+
+/** 'yyyy-MM-dd' → 그 날짜가 있는 달 (m은 0~11) */
+export function monthOf(key: string): Month {
+  const [y, m] = key.split('-').map(Number);
+  return { y, m: m - 1 };
+}
+
+export function addMonths({ y, m }: Month, delta: number): Month {
+  const d = new Date(y, m + delta, 1);
+  return { y: d.getFullYear(), m: d.getMonth() };
+}
+
 type Props = {
   /** 'yyyy-MM-dd' */
   selected: string;
   today: string;
   /** 할 일이 적혀 있는 날짜 (점으로 표시) */
   marked: Set<string>;
+  /** 지금 보고 있는 달. 앱에서 들고 있어야 [오늘로] 버튼이 다른 달을 볼 때도 뜬다. */
+  month: Month;
+  onMonthChange(month: Month): void;
   accent: string;
   dark?: boolean;
   onSelect(day: string): void;
 };
 
 /** 한 달씩 넘겨 보는 달력. 날짜를 누르면 그날 할 일을 연다. */
-export const Calendar = memo(function CalendarView({ selected, today, marked, accent, dark = false, onSelect }: Props) {
+export const Calendar = memo(function CalendarView({
+  selected,
+  today,
+  marked,
+  month,
+  onMonthChange,
+  accent,
+  dark = false,
+  onSelect,
+}: Props) {
   const ink = dark ? styles.inkDark : null;
-  const [sy, sm] = selected.split('-').map(Number);
-  const [month, setMonth] = useState({ y: sy, m: sm - 1 });
-
-  // 다른 곳에서 선택 날짜가 바뀌면(예: "오늘로") 그 달로 따라간다.
-  useEffect(() => setMonth({ y: sy, m: sm - 1 }), [sy, sm]);
 
   const first = new Date(month.y, month.m, 1).getDay();
   const days = new Date(month.y, month.m + 1, 0).getDate();
@@ -36,11 +56,41 @@ export const Calendar = memo(function CalendarView({ selected, today, marked, ac
   ];
   while (cells.length % 7) cells.push(null);
 
-  const move = (delta: number) =>
-    setMonth(({ y, m }) => {
-      const d = new Date(y, m + delta, 1);
-      return { y: d.getFullYear(), m: d.getMonth() };
-    });
+  // 달이 바뀌면 넘긴 방향에서 살짝 밀려 들어오게 한다.
+  const slide = useRef(new Animated.Value(0)).current;
+  const prev = useRef(month);
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = month;
+    const diff = (month.y - before.y) * 12 + (month.m - before.m);
+    if (!diff) return;
+    slide.setValue(Math.sign(diff) * 40);
+    Animated.timing(slide, { toValue: 0, duration: 180, useNativeDriver: true }).start();
+  }, [month, slide]);
+
+  const latest = useRef({ month, onMonthChange });
+  latest.current = { month, onMonthChange };
+  const move = (delta: number) => onMonthChange(addMonths(month, delta));
+
+  // 옆으로 밀어서 이전·다음 달로 넘긴다. 세로 스크롤은 그대로 둔다.
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderMove: (_, g) => slide.setValue(g.dx * 0.4),
+        onPanResponderRelease: (_, g) => {
+          const { month: cur, onMonthChange: change } = latest.current;
+          if (Math.abs(g.dx) > 50 || Math.abs(g.vx) > 0.5) {
+            change(addMonths(cur, g.dx < 0 ? 1 : -1));
+          } else {
+            Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start();
+          }
+        },
+        onPanResponderTerminate: () => Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start(),
+      }),
+    [slide]
+  );
 
   return (
     <View>
@@ -57,7 +107,15 @@ export const Calendar = memo(function CalendarView({ selected, today, marked, ac
           </Pressable>
         </View>
       </View>
-      <View style={styles.grid}>
+      <Animated.View
+        {...pan.panHandlers}
+        style={[
+          styles.grid,
+          {
+            transform: [{ translateX: slide }],
+            opacity: slide.interpolate({ inputRange: [-60, 0, 60], outputRange: [0.4, 1, 0.4], extrapolate: 'clamp' }),
+          },
+        ]}>
         {WEEKDAYS.map((w, i) => (
           <View key={w} style={styles.cell}>
             <Text style={[styles.weekday, i === 0 && { color: '#FF6B6B' }]}>{w}</Text>
@@ -85,7 +143,7 @@ export const Calendar = memo(function CalendarView({ selected, today, marked, ac
             </Pressable>
           );
         })}
-      </View>
+      </Animated.View>
     </View>
   );
 });

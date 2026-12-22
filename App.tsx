@@ -11,6 +11,7 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StatusBar,
+  useColorScheme,
   StyleSheet,
   Switch,
   Text,
@@ -22,7 +23,7 @@ import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-
 import LottieView from 'lottie-react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { Calendar } from './src/Calendar';
+import { Calendar, monthOf, type Month } from './src/Calendar';
 import { DialPager } from './src/DialPager';
 import { GRASS_COLORS, Grass, type GrassColor } from './src/Grass';
 import { TaskBridge, todayKey, type DayTasks, type History, type PomodoroSession } from './src/native';
@@ -111,7 +112,12 @@ function Home() {
   const [extraRows, setExtraRows] = useState(0);
   const [tab, setTab] = useState<Tab>('tasks');
   const [timerStyle, setTimerStyle] = useState<TimerStyle>('bigTomato');
-  const [darkMode, setDarkMode] = useState(true);
+  /** 다크 모드 설정: 켜기·끄기·시스템 설정 따르기 */
+  const [darkPref, setDarkPref] = useState<'on' | 'off' | 'system'>('on');
+  const systemScheme = useColorScheme();
+  const darkMode = darkPref === 'system' ? systemScheme !== 'light' : darkPref === 'on';
+  /** 달력에서 보고 있는 달 */
+  const [calMonth, setCalMonth] = useState<Month>(() => monthOf(todayKey()));
   /** 토마토를 심을 때마다 1씩 올려 폭죽 애니메이션을 처음부터 다시 튼다 (0이면 숨김) */
   const [confetti, setConfetti] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -154,8 +160,8 @@ function Home() {
       TaskBridge.getSetting('timerPaused').catch(() => null),
       TaskBridge.getSetting('darkMode').catch(() => null),
     ]);
-    // 기본은 다크 모드. 설정에서 끈 적이 있을 때만('0') 라이트로 보인다.
-    setDarkMode(darkSetting !== '0');
+    // 기본은 다크 모드. 설정에서 끈 적이 있으면('0') 라이트, 'system'이면 폰 설정을 따른다.
+    setDarkPref(darkSetting === 'system' ? 'system' : darkSetting === '0' ? 'off' : 'on');
     setToday(todayKey());
     setDay(d);
     setHistory(h);
@@ -219,6 +225,7 @@ function Home() {
       if (key === selectedRef.current) return;
       await flush();
       setSelected(key);
+      setCalMonth(monthOf(key));
       setExtraRows(0);
       setDay(await TaskBridge.getDay(key));
     },
@@ -291,9 +298,16 @@ function Home() {
   const dark = bigDark || darkMode;
   const darkScreen = darkMode || (bigDark && (landscape || tab === 'timer'));
   const ink = darkMode ? styles.inkDark : null;
-  const toggleDark = (on: boolean) => {
-    setDarkMode(on);
-    TaskBridge.setSetting('darkMode', on ? '1' : '0').catch(() => {});
+  const saveDarkPref = (next: 'on' | 'off' | 'system') => {
+    setDarkPref(next);
+    TaskBridge.setSetting('darkMode', next === 'system' ? 'system' : next === 'on' ? '1' : '0').catch(() => {});
+  };
+  const todayMonth = monthOf(today);
+  // 다른 날을 골랐거나, 달력에서 다른 달을 보고 있으면 [오늘로]를 보여 준다.
+  const awayFromToday = day.day !== today || calMonth.y !== todayMonth.y || calMonth.m !== todayMonth.m;
+  const goToday = () => {
+    setCalMonth(todayMonth);
+    selectDay(today);
   };
 
   const chooseStyle = (next: TimerStyle) => {
@@ -320,8 +334,8 @@ function Home() {
         <View style={styles.dateRow}>
           <Text style={[styles.date, ink]}>{formatDay(day.day)}</Text>
           <View style={styles.headerRight}>
-            {day.day !== today ? (
-              <Pressable hitSlop={8} onPress={() => selectDay(today)}>
+            {awayFromToday ? (
+              <Pressable hitSlop={8} onPress={goToday}>
                 <Text style={[styles.todayLink, { color: accent }]}>오늘로</Text>
               </Pressable>
             ) : null}
@@ -385,7 +399,16 @@ function Home() {
         </Pressable>
 
         <View style={styles.block}>
-          <Calendar selected={day.day} today={today} marked={marked} accent={accent} dark={darkMode} onSelect={selectDay} />
+          <Calendar
+            selected={day.day}
+            today={today}
+            marked={marked}
+            month={calMonth}
+            onMonthChange={setCalMonth}
+            accent={accent}
+            dark={darkMode}
+            onSelect={selectDay}
+          />
         </View>
 
         <View style={styles.block}>
@@ -617,8 +640,21 @@ function Home() {
           <Pressable style={[styles.sheet, darkMode && styles.sheetDark]} onPress={() => {}}>
             <Text style={[styles.sheetTitle, ink]}>설정</Text>
             <View style={styles.settingRow}>
+              <Text style={[styles.settingLabel, ink]}>시스템 설정 따르기</Text>
+              <Switch
+                value={darkPref === 'system'}
+                onValueChange={(on) => saveDarkPref(on ? 'system' : darkMode ? 'on' : 'off')}
+                trackColor={{ true: accent, false: undefined }}
+              />
+            </View>
+            <View style={[styles.settingRow, darkPref === 'system' && { opacity: 0.4 }]}>
               <Text style={[styles.settingLabel, ink]}>다크 모드</Text>
-              <Switch value={darkMode} onValueChange={toggleDark} trackColor={{ true: accent, false: undefined }} />
+              <Switch
+                value={darkMode}
+                disabled={darkPref === 'system'}
+                onValueChange={(on) => saveDarkPref(on ? 'on' : 'off')}
+                trackColor={{ true: accent, false: undefined }}
+              />
             </View>
           </Pressable>
         </Pressable>
@@ -642,7 +678,7 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 24, paddingBottom: 44 },
   sheetDark: { backgroundColor: '#1C1C1E' },
   sheetTitle: { fontSize: 20, fontWeight: '800', color: '#1C1C1E', marginBottom: 18 },
-  settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 },
   settingLabel: { fontSize: 17, color: '#1C1C1E' },
   dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, marginBottom: 14 },
   date: { fontSize: 24, fontWeight: '800', color: '#1C1C1E' },
