@@ -30,6 +30,8 @@ type Props = {
   /** 지금 보고 있는 달. 앱에서 들고 있어야 [오늘로] 버튼이 다른 달을 볼 때도 뜬다. */
   month: Month;
   onMonthChange(month: Month): void;
+  /** 옆으로 밀기 시작·끝. 미는 동안 화면 세로 스크롤을 멈추는 데 쓴다. */
+  onSwipeChange?(active: boolean): void;
   accent: string;
   dark?: boolean;
   onSelect(day: string): void;
@@ -42,6 +44,7 @@ export const Calendar = memo(function CalendarView({
   marked,
   month,
   onMonthChange,
+  onSwipeChange,
   accent,
   dark = false,
   onSelect,
@@ -68,8 +71,8 @@ export const Calendar = memo(function CalendarView({
     Animated.timing(slide, { toValue: 0, duration: 180, useNativeDriver: true }).start();
   }, [month, slide]);
 
-  const latest = useRef({ month, onMonthChange });
-  latest.current = { month, onMonthChange };
+  const latest = useRef({ month, onMonthChange, onSwipeChange });
+  latest.current = { month, onMonthChange, onSwipeChange };
   const move = (delta: number) => onMonthChange(addMonths(month, delta));
 
   // 옆으로 밀어서 이전·다음 달로 넘긴다. 세로 스크롤은 그대로 둔다.
@@ -78,16 +81,21 @@ export const Calendar = memo(function CalendarView({
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
         onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => latest.current.onSwipeChange?.(true),
         onPanResponderMove: (_, g) => slide.setValue(g.dx * 0.4),
         onPanResponderRelease: (_, g) => {
-          const { month: cur, onMonthChange: change } = latest.current;
+          const { month: cur, onMonthChange: change, onSwipeChange: swiping } = latest.current;
+          swiping?.(false);
           if (Math.abs(g.dx) > 50 || Math.abs(g.vx) > 0.5) {
             change(addMonths(cur, g.dx < 0 ? 1 : -1));
           } else {
             Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start();
           }
         },
-        onPanResponderTerminate: () => Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start(),
+        onPanResponderTerminate: () => {
+          latest.current.onSwipeChange?.(false);
+          Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start();
+        },
       }),
     [slide]
   );

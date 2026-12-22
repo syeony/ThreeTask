@@ -118,6 +118,8 @@ function Home() {
   const darkMode = darkPref === 'system' ? systemScheme !== 'light' : darkPref === 'on';
   /** 달력에서 보고 있는 달 */
   const [calMonth, setCalMonth] = useState<Month>(() => monthOf(todayKey()));
+  /** 달력을 옆으로 미는 중이면 화면 세로 스크롤을 잠근다 */
+  const [calSwiping, setCalSwiping] = useState(false);
   /** 토마토를 심을 때마다 1씩 올려 폭죽 애니메이션을 처음부터 다시 튼다 (0이면 숨김) */
   const [confetti, setConfetti] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -330,7 +332,7 @@ function Home() {
   // 컴포넌트가 아니라 함수로 그려서, 입력 중에 TextInput이 다시 마운트되지 않게 한다.
   const renderTasks = () => (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" scrollEnabled={!calSwiping}>
         <View style={styles.dateRow}>
           <Text style={[styles.date, ink]}>{formatDay(day.day)}</Text>
           <View style={styles.headerRight}>
@@ -405,6 +407,7 @@ function Home() {
             marked={marked}
             month={calMonth}
             onMonthChange={setCalMonth}
+            onSwipeChange={setCalSwiping}
             accent={accent}
             dark={darkMode}
             onSelect={selectDay}
