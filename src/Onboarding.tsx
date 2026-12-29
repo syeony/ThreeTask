@@ -42,8 +42,9 @@ const PAGES: Page[] = [
   },
 ];
 
-/** 처음 켰을 때 보여 주는 사용법. 옆으로 밀어 넘기고, 마지막 장에서 [시작하기]를 누르면 닫힌다. */
-export function Onboarding({ accent, onDone }: { accent: string; onDone: () => void }) {
+/** 앱을 켤 때 보여 주는 사용법. 옆으로 밀어 넘기고, 마지막 장에서 [시작하기]를 누르면 닫힌다.
+ *  마지막 장의 [다시 보지 않기]를 눌러야만 다음부터 뜨지 않는다 (onDone(true)). */
+export function Onboarding({ accent, onDone }: { accent: string; onDone: (dontShowAgain: boolean) => void }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [page, setPage] = useState(0);
@@ -61,7 +62,7 @@ export function Onboarding({ accent, onDone }: { accent: string; onDone: () => v
 
   const next = () => {
     if (last) {
-      onDone();
+      onDone(false);
       return;
     }
     scroll.current?.scrollTo({ x: (page + 1) * width, animated: true });
@@ -71,7 +72,7 @@ export function Onboarding({ accent, onDone }: { accent: string; onDone: () => v
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
       <View style={styles.topBar}>
         {last ? null : (
-          <Pressable hitSlop={12} onPress={onDone}>
+          <Pressable hitSlop={12} onPress={() => onDone(false)}>
             <Text style={styles.skip}>건너뛰기</Text>
           </Pressable>
         )}
@@ -108,6 +109,14 @@ export function Onboarding({ accent, onDone }: { accent: string; onDone: () => v
       <View style={styles.buttonWrap}>
         <Pressable onPress={next} style={[styles.button, { backgroundColor: accent }]}>
           <Text style={styles.buttonText}>{last ? '시작하기' : '다음'}</Text>
+        </Pressable>
+        {/* 마지막 장에서만 보이고, 자리는 늘 잡아 둬서 버튼이 위아래로 움직이지 않게 한다 */}
+        <Pressable
+          hitSlop={10}
+          disabled={!last}
+          onPress={() => onDone(true)}
+          style={[styles.never, !last && styles.hidden]}>
+          <Text style={styles.neverText}>다시 보지 않기</Text>
         </Pressable>
       </View>
     </View>
@@ -151,4 +160,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   buttonText: { color: '#FFF', fontSize: 17, fontWeight: '800' },
+  never: { marginTop: 14, paddingVertical: 4 },
+  neverText: { color: '#8E8E93', fontSize: 14, textDecorationLine: 'underline' },
+  hidden: { opacity: 0 },
 });

@@ -130,7 +130,7 @@ function Home() {
   /** 토마토를 심을 때마다 1씩 올려 폭죽 애니메이션을 처음부터 다시 튼다 (0이면 숨김) */
   const [confetti, setConfetti] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  /** 처음 켰을 때 사용법(온보딩). 한 번 보면 'onboarded' 설정에 적어 다시 띄우지 않는다. */
+  /** 사용법(온보딩). 앱을 켤 때마다 띄우고, [다시 보지 않기]를 누르면 'onboarded' 설정에 적어 그만 띄운다. */
   const [onboarding, setOnboarding] = useState(false);
   /** 할 일 6개(인앱 구매)를 샀는지, 앱스토어 가격 */
   const [pro, setPro] = useState(false);
@@ -720,9 +720,9 @@ function Home() {
       <Modal visible={onboarding} animationType="fade" onRequestClose={() => setOnboarding(false)}>
         <Onboarding
           accent={accent}
-          onDone={() => {
+          onDone={(dontShowAgain) => {
             setOnboarding(false);
-            TaskBridge.setSetting('onboarded', '1').catch(() => {});
+            if (dontShowAgain) TaskBridge.setSetting('onboarded', '1').catch(() => {});
           }}
         />
       </Modal>
