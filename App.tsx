@@ -28,6 +28,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Calendar, monthOf, type Month } from './src/Calendar';
 import { DialPager } from './src/DialPager';
+import { Onboarding } from './src/Onboarding';
 import { GRASS_COLORS, Grass, type GrassColor } from './src/Grass';
 import { TaskBridge, todayKey, type DayTasks, type History, type PomodoroSession } from './src/native';
 import { TIMER_STYLES, isBigStyle, type TimerStyle } from './src/TimerDial';
@@ -129,6 +130,8 @@ function Home() {
   /** 토마토를 심을 때마다 1씩 올려 폭죽 애니메이션을 처음부터 다시 튼다 (0이면 숨김) */
   const [confetti, setConfetti] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** 처음 켰을 때 사용법(온보딩). 한 번 보면 'onboarded' 설정에 적어 다시 띄우지 않는다. */
+  const [onboarding, setOnboarding] = useState(false);
   /** 할 일 6개(인앱 구매)를 샀는지, 앱스토어 가격 */
   const [pro, setPro] = useState(false);
   const [price, setPrice] = useState<string | null>(null);
@@ -197,6 +200,11 @@ function Home() {
 
   useEffect(() => {
     refresh();
+    TaskBridge.getSetting('onboarded')
+      .then((v) => {
+        if (v !== '1') setOnboarding(true);
+      })
+      .catch(() => {});
     // 앱을 새로 깔았거나 폰을 바꿨으면 iCloud 백업에서 기록을 되살린다.
     // iCloud 값은 처음 몇 초 늦게 내려올 수 있어 조금 뒤에 한 번 더 확인한다.
     const restore = () =>
@@ -458,7 +466,7 @@ function Home() {
               style={[styles.row, styles.rowBorder, darkMode && styles.borderDark]}
               onPress={() => (pro ? setExtraRows(rowCount - BASE_TASKS + 1) : setPaywallOpen(true))}>
               <Text style={[styles.addText, { color: accent }]}>
-                + 할 일 추가 ({rowCount}/{MAX_TASKS}){pro ? '' : ' 🔒'}
+                + 할 일 추가 ({rowCount}/{MAX_TASKS})
               </Text>
             </Pressable>
           ) : null}
@@ -709,6 +717,15 @@ function Home() {
           />
         </View>
       ) : null}
+      <Modal visible={onboarding} animationType="fade" onRequestClose={() => setOnboarding(false)}>
+        <Onboarding
+          accent={accent}
+          onDone={() => {
+            setOnboarding(false);
+            TaskBridge.setSetting('onboarded', '1').catch(() => {});
+          }}
+        />
+      </Modal>
       <Modal visible={settingsOpen} transparent animationType="fade" onRequestClose={() => setSettingsOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setSettingsOpen(false)}>
           <Pressable style={[styles.sheet, darkMode && styles.sheetDark]} onPress={() => {}}>
@@ -745,6 +762,14 @@ function Home() {
                 </Pressable>
               )}
             </View>
+            <Pressable
+              style={styles.settingRow}
+              onPress={() => {
+                setSettingsOpen(false);
+                setOnboarding(true);
+              }}>
+              <Text style={[styles.settingLabel, ink]}>사용법 보기</Text>
+            </Pressable>
             {pro ? null : (
               <Pressable hitSlop={8} onPress={restorePro} disabled={buying} style={styles.settingRow}>
                 <Text style={[styles.settingLabel, ink]}>구매 복원</Text>
@@ -756,7 +781,7 @@ function Home() {
       <Modal visible={paywallOpen} transparent animationType="fade" onRequestClose={() => setPaywallOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => !buying && setPaywallOpen(false)}>
           <Pressable style={[styles.sheet, darkMode && styles.sheetDark]} onPress={() => {}}>
-            <Text style={[styles.sheetTitle, ink]}>할 일을 6개까지 🍅</Text>
+            <Text style={[styles.sheetTitle, ink]}>할 일을 6개까지</Text>
             {[
               '하루에 할 일을 6개까지 적을 수 있어요',
               '잠금화면 위젯 "오늘 할 일 4~6"을 쓸 수 있어요',
