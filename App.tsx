@@ -747,32 +747,40 @@ function Home() {
                 trackColor={{ true: accent, false: undefined }}
               />
             </View>
-            <View style={styles.settingRow}>
-              <Text style={[styles.settingLabel, ink]}>할 일 6개</Text>
-              {pro ? (
+            {/* 누를 수 있는 줄: 위에 구분선, 오른쪽 › 표시, 누르는 동안 살짝 어둡게 */}
+            <View style={[styles.settingDivider, darkMode && styles.dividerDark]} />
+            {pro ? (
+              <View style={styles.settingRow}>
+                <Text style={[styles.settingLabel, ink]}>할 일 6개</Text>
                 <Text style={styles.settingValue}>사용 중</Text>
-              ) : (
-                <Pressable
-                  hitSlop={8}
-                  onPress={() => {
-                    setSettingsOpen(false);
-                    setPaywallOpen(true);
-                  }}>
-                  <Text style={[styles.settingLink, { color: accent }]}>열기</Text>
-                </Pressable>
-              )}
-            </View>
+              </View>
+            ) : (
+              <Pressable
+                style={({ pressed }) => [styles.settingRow, pressed && styles.pressed]}
+                onPress={() => {
+                  setSettingsOpen(false);
+                  setPaywallOpen(true);
+                }}>
+                <Text style={[styles.settingLabel, { color: accent, fontWeight: '700' }]}>할 일 6개 잠금 해제하기</Text>
+                <Text style={[styles.chevron, { color: accent }]}>›</Text>
+              </Pressable>
+            )}
             <Pressable
-              style={styles.settingRow}
+              style={({ pressed }) => [styles.settingRow, pressed && styles.pressed]}
               onPress={() => {
                 setSettingsOpen(false);
                 setOnboarding(true);
               }}>
               <Text style={[styles.settingLabel, ink]}>사용법 보기</Text>
+              <Text style={styles.chevron}>›</Text>
             </Pressable>
             {pro ? null : (
-              <Pressable hitSlop={8} onPress={restorePro} disabled={buying} style={styles.settingRow}>
+              <Pressable
+                onPress={restorePro}
+                disabled={buying}
+                style={({ pressed }) => [styles.settingRow, pressed && styles.pressed]}>
                 <Text style={[styles.settingLabel, ink]}>구매 복원</Text>
+                <Text style={styles.chevron}>›</Text>
               </Pressable>
             )}
           </Pressable>
@@ -832,10 +840,12 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 24, paddingBottom: 44 },
   sheetDark: { backgroundColor: '#1C1C1E' },
   sheetTitle: { fontSize: 20, fontWeight: '800', color: '#1C1C1E', marginBottom: 18 },
-  settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 },
+  settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 13 },
   settingLabel: { fontSize: 17, color: '#1C1C1E' },
   settingValue: { fontSize: 15, color: '#8E8E93' },
-  settingLink: { fontSize: 16, fontWeight: '700' },
+  chevron: { fontSize: 24, lineHeight: 24, color: '#8E8E93', fontWeight: '300' },
+  pressed: { opacity: 0.5 },
+  settingDivider: { height: StyleSheet.hairlineWidth, backgroundColor: '#E5E5EA', marginVertical: 8 },
   perk: { flexDirection: 'row', gap: 10, paddingVertical: 5 },
   perkCheck: { fontSize: 16, fontWeight: '800' },
   perkText: { flex: 1, fontSize: 16, color: '#1C1C1E' },

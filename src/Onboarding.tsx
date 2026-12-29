@@ -14,6 +14,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type Page = {
   image: ImageSourcePropType;
+  /** 캡처 화면의 폭 ÷ 높이 */
+  aspect: number;
   /** 제목 두 줄: [첫 줄, 강조할 둘째 줄] */
   title: [string, string];
   body: string;
@@ -22,18 +24,21 @@ type Page = {
 const PAGES: Page[] = [
   {
     image: require('../assets/onboarding/widget.jpg'),
+    aspect: 750 / 812,
     title: ['잠금화면에서', '바로 체크'],
     body: '잠금화면을 길게 누르고 [사용자화] → 잠금 화면 → 시계 아래 칸에 "토마토마" 위젯을 넣어요. 앱을 열지 않고 바로 체크해요.',
   },
   {
     image: require('../assets/onboarding/plant.jpg'),
+    aspect: 750 / 1086,
     title: ['다 하면', '토마토 심기'],
     body: '오늘 할 일을 끝내고 [토마토 심기]를 누르면 토마토밭에 한 칸이 채워져요. 1년 동안 밭을 빨갛게 채워 봐요.',
   },
   {
     image: require('../assets/onboarding/timer.jpg'),
+    aspect: 1200 / 500,
     title: ['30분 집중,', '뽀모도로'],
-    body: '뽀모도로 탭에서 [시작]을 누르면 집중 시간이 흘러요. 끝나면 알람이 울리고, 잠금화면에서도 남은 시간이 보여요.',
+    body: '뽀모도로 탭에서 시작을 누르면 집중 시간이 흘러요. 폰을 눕히면 숫자가 화면 가득 커지고, 끝나면 알람이 울려요.',
   },
 ];
 
@@ -45,9 +50,14 @@ export function Onboarding({ accent, onDone }: { accent: string; onDone: () => v
   const scroll = useRef<ScrollViewInstance>(null);
   const last = page === PAGES.length - 1;
 
-  // 캡처 화면은 폭:높이 = 750:1150. 화면 높이의 절반 정도, 폭은 화면을 넘지 않게.
-  const frameH = Math.min(height * 0.44, ((width - 96) * 1150) / 750);
-  const frameW = (frameH * 750) / 1150;
+  // 그림 자리는 모든 장이 같은 크기라 제목 위치가 흔들리지 않는다. 그림은 비율대로 그 안에 맞춘다.
+  const boxW = Math.min(width - 48, 640);
+  const boxH = height * 0.44;
+  const fit = (aspect: number) => {
+    // 가로로 긴 그림(가로 모드 타이머)은 화면 폭을 거의 다 쓴다.
+    const w = aspect > 1 ? Math.min(width - 16, 900) : boxW;
+    return aspect > w / boxH ? { width: w, height: w / aspect } : { width: boxH * aspect, height: boxH };
+  };
 
   const next = () => {
     if (last) {
@@ -75,8 +85,8 @@ export function Onboarding({ accent, onDone }: { accent: string; onDone: () => v
         style={styles.pager}>
         {PAGES.map((p) => (
           <View key={p.title.join()} style={[styles.page, { width }]}>
-            <View style={[styles.frame, { width: frameW, height: frameH }]}>
-              <Image source={p.image} style={styles.shot} resizeMode="cover" />
+            <View style={[styles.box, { height: boxH }]}>
+              <Image source={p.image} style={[styles.shot, fit(p.aspect)]} resizeMode="cover" />
             </View>
             <Text style={styles.title} lineBreakStrategyIOS="hangul-word">
               {p.title[0]}
@@ -110,14 +120,8 @@ const styles = StyleSheet.create({
   skip: { color: '#8E8E93', fontSize: 15, fontWeight: '600' },
   pager: { flex: 1 },
   page: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 8 },
-  frame: {
-    borderRadius: 28,
-    borderWidth: 6,
-    borderColor: '#2C2C2E',
-    overflow: 'hidden',
-    backgroundColor: '#111',
-  },
-  shot: { width: '100%', height: '100%' },
+  box: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  shot: { borderRadius: 24 },
   title: {
     marginTop: 24,
     color: '#FFF',
