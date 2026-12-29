@@ -1,0 +1,38 @@
+{
+  "identifier" : "6F1C2A4E",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "5000",
+      "familyShareable" : false,
+      "internalID" : "6F1C2A4F",
+      "localizations" : [
+        {
+          "description" : "하루 할 일을 6개까지 적고, 잠금화면 4~6 위젯을 써요.",
+          "displayName" : "할 일 6개",
+          "locale" : "ko"
+        }
+      ],
+      "productID" : "com.syeony.threetask.sixtasks",
+      "referenceName" : "할 일 6개",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "ko",
+    "_storefront" : "KOR",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

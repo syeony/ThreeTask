@@ -3,6 +3,7 @@ import AlarmKit
 import SwiftUI
 import Foundation
 import React
+import StoreKit
 import UIKit
 import UserNotifications
 import WidgetKit
@@ -115,6 +116,75 @@ class ThreeTaskBridge: NSObject {
     resolve(nil)
   }
 
+  // MARK: 인앱 구매 (할 일 6개), 리뷰 요청
+
+  /// { pro: 샀는지, price: 앱스토어 가격 문자열 또는 null }
+  @objc func getPro(
+    _ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    Purchases.startListening()
+    Task {
+      let owned = await Purchases.refresh()
+      let product = try? await Product.products(for: [Purchases.productID]).first
+      resolve(["pro": owned, "price": product?.displayPrice ?? NSNull()])
+    }
+  }
+
+  /// 결제 창을 띄운다. "purchased" | "cancelled" | "pending"
+  @objc func purchasePro(
+    _ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    Task {
+      do {
+        guard let product = try await Product.products(for: [Purchases.productID]).first else {
+          reject("no_product", "상품 정보를 불러오지 못했어요", nil)
+          return
+        }
+        switch try await product.purchase() {
+        case .success(.verified(let transaction)):
+          await transaction.finish()
+          Purchases.set(true)
+          resolve("purchased")
+        case .success(.unverified):
+          reject("unverified", "결제를 확인하지 못했어요", nil)
+        case .pending:
+          resolve("pending")
+        case .userCancelled:
+          resolve("cancelled")
+        @unknown default:
+          resolve("cancelled")
+        }
+      } catch {
+        reject("purchase_failed", error.localizedDescription, error)
+      }
+    }
+  }
+
+  /// 구매 복원. 샀던 기록이 있으면 true
+  @objc func restorePro(
+    _ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    Task {
+      try? await AppStore.sync()
+      resolve(await Purchases.refresh())
+    }
+  }
+
+  /// 앱스토어 별점 창을 부탁한다. 실제로 뜰지는 iOS가 정한다 (1년에 최대 3번).
+  @objc func requestReview() {
+    DispatchQueue.main.async {
+      guard
+        let scene = UIApplication.shared.connectedScenes
+          .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene
+      else { return }
+      if #available(iOS 16.0, *) {
+        AppStore.requestReview(in: scene)
+      } else {
+        SKStoreReviewController.requestReview(in: scene)
+      }
+    }
+  }
+
   // MARK: 뽀모도로
 
   @objc func getPomodoro(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
@@ -196,6 +266,40 @@ class ThreeTaskBridge: NSObject {
   private static func toJSONObject<T: Encodable>(_ value: T) -> Any? {
     guard let data = try? JSONEncoder().encode(value) else { return nil }
     return try? JSONSerialization.jsonObject(with: data)
+  }
+}
+
+/// 할 일 6개 인앱 구매 (한 번 사면 계속 쓰는 비소모성 상품).
+/// 산 기록은 StoreKit이 들고 있고, 앱은 확인한 결과를 App Group에 적어 위젯이 읽게 한다.
+enum Purchases {
+  static let productID = "com.syeony.threetask.sixtasks"
+  private static var listener: Task<Void, Never>?
+
+  /// 다른 기기에서 산 것, 환불, 나중에 승인된 결제(자녀 구매 요청 등)를 받는다.
+  static func startListening() {
+    guard listener == nil else { return }
+    listener = Task.detached {
+      for await update in Transaction.updates {
+        if case .verified(let transaction) = update { await transaction.finish() }
+        await refresh()
+      }
+    }
+  }
+
+  @discardableResult
+  static func refresh() async -> Bool {
+    var owned = false
+    for await result in Transaction.currentEntitlements {
+      if case .verified(let t) = result, t.productID == productID, t.revocationDate == nil { owned = true }
+    }
+    set(owned)
+    return owned
+  }
+
+  static func set(_ owned: Bool) {
+    guard SharedStore.isPro != owned else { return }
+    SharedStore.defaults.set(owned, forKey: SharedStore.proKey)
+    WidgetCenter.shared.reloadAllTimelines()
   }
 }
 

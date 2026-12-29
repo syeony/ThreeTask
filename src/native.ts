@@ -39,7 +39,15 @@ type Bridge = {
   stopPomodoro(): Promise<void>;
   getSetting(key: string): Promise<string | null>;
   setSetting(key: string, value: string): Promise<void>;
+  getPro(): Promise<ProStatus>;
+  purchasePro(): Promise<PurchaseResult>;
+  restorePro(): Promise<boolean>;
+  requestReview(): void;
 };
+
+/** 할 일 6개(인앱 구매) 상태. price는 앱스토어에서 받은 가격 문자열(예: ₩5,000), 못 받으면 null */
+export type ProStatus = { pro: boolean; price: string | null };
+export type PurchaseResult = 'purchased' | 'cancelled' | 'pending';
 
 /**
  * iOS 네이티브 모듈(ios/ThreeTask/ThreeTaskBridge.swift).
@@ -65,6 +73,7 @@ const fallbackDays: Record<string, DayTasks> = {};
 const fallbackPlanted = new Set<string>();
 let fallbackSession: PomodoroSession | null = null;
 const fallbackSettings: Record<string, string> = {};
+let fallbackPro = false;
 
 export const TaskBridge = {
   getTasks: (): Promise<DayTasks> => native?.getTasks() ?? Promise.resolve(fallbackTasks),
@@ -120,6 +129,18 @@ export const TaskBridge = {
     fallbackSettings[key] = value;
     return Promise.resolve();
   },
+  getPro: (): Promise<ProStatus> =>
+    native?.getPro() ?? Promise.resolve({ pro: fallbackPro, price: null }),
+  /** 결제 창을 띄운다 */
+  purchasePro: (): Promise<PurchaseResult> => {
+    if (native) return native.purchasePro();
+    fallbackPro = true;
+    return Promise.resolve('purchased');
+  },
+  /** 구매 복원. 산 기록이 있으면 true */
+  restorePro: (): Promise<boolean> => native?.restorePro() ?? Promise.resolve(fallbackPro),
+  /** 앱스토어 별점 창 (실제로 뜰지는 iOS가 정한다) */
+  requestReview: () => native?.requestReview(),
 };
 
 if (!native && Platform.OS === 'ios') {

@@ -7,6 +7,8 @@ let threeTaskAccent = Color(red: 1.0, green: 0.478, blue: 0.271)  // #FF7A45
 struct TasksEntry: TimelineEntry {
   let date: Date
   let value: DayTasks
+  /// 할 일 6개를 샀는지. 안 샀으면 1~3번째만 보여주고, 4~6 위젯은 잠근다.
+  var pro = true
 }
 
 struct TasksProvider: TimelineProvider {
@@ -26,7 +28,7 @@ struct TasksProvider: TimelineProvider {
   }
 
   func getSnapshot(in context: Context, completion: @escaping (TasksEntry) -> Void) {
-    completion(context.isPreview ? placeholder(in: context) : TasksEntry(date: Date(), value: SharedStore.load()))
+    completion(context.isPreview ? placeholder(in: context) : TasksEntry(date: Date(), value: SharedStore.load(), pro: SharedStore.isPro))
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<TasksEntry>) -> Void) {
@@ -35,9 +37,12 @@ struct TasksProvider: TimelineProvider {
     // 자정이 되면 앱을 열지 않아도 다음 날 목록(미리 적어 둔 계획이나 빈 목록)으로 바뀌도록 다음 항목을 예약한다.
     let midnight = SharedStore.nextMidnight(after: now)
     let tomorrow = SharedStore.planned(for: SharedStore.dayKey(midnight))
+    let pro = SharedStore.isPro
     completion(
       Timeline(
-        entries: [TasksEntry(date: now, value: value), TasksEntry(date: midnight, value: tomorrow)],
+        entries: [
+          TasksEntry(date: now, value: value, pro: pro), TasksEntry(date: midnight, value: tomorrow, pro: pro),
+        ],
         policy: .after(midnight)))
   }
 }
@@ -48,7 +53,13 @@ struct ThreeTaskWidgetView: View {
   /// 잠금화면에서 보여줄 칸 번호(0부터). 1~3번째는 0..<3, 4~6번째는 3..<6.
   var lockSlots: Range<Int> = 0..<3
 
-  private var tasks: [DayTask] { entry.value.tasks.filter { !$0.title.isEmpty } }
+  /// 쓸 수 있는 칸의 할 일 (안 샀으면 1~3번째만)
+  private var tasks: [DayTask] {
+    entry.value.tasks.prefix(entry.pro ? SharedStore.taskCount : SharedStore.freeTaskCount)
+      .filter { !$0.title.isEmpty }
+  }
+  /// 4~6 위젯인데 아직 사지 않았으면 잠근다.
+  private var locked: Bool { lockSlots.lowerBound >= SharedStore.freeTaskCount && !entry.pro }
   private var doneCount: Int { tasks.filter(\.done).count }
 
   /// 위젯 크기별로 보여줄 개수. 공간이 모자라면 안 한 일을 먼저 보여준다.
@@ -143,7 +154,18 @@ struct ThreeTaskWidgetView: View {
   // MARK: 잠금화면 (시계 아래 직사각형)
 
   @ViewBuilder private var lockScreen: some View {
-    if lockTasks.isEmpty {
+    if locked {
+      // 누르면 앱이 열리고 결제 화면이 뜬다 (threetask://pro).
+      VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: 4) {
+          Image(systemName: "lock.fill").font(.system(size: 13))
+          Text("할 일 4~6").font(.headline)
+        }
+        Text("탭해서 할 일 6개 열기").font(.caption)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .widgetURL(URL(string: "threetask://pro"))
+    } else if lockTasks.isEmpty {
       VStack(alignment: .leading) {
         if lockSlots.lowerBound == 0 {
           Text("오늘 할 일").font(.headline)

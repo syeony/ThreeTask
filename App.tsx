@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  ActivityIndicator,
+  Alert,
   AppState,
+  Linking,
   LayoutAnimation,
   Modal,
   PanResponder,
@@ -80,6 +83,9 @@ const PLACEHOLDERS = ['할 일 작성하기', '할 일 작성하기', '할 일 �
 /** 기본으로 보이는 칸 수. "할 일 추가"를 누르면 MAX_TASKS까지 늘어난다. */
 const BASE_TASKS = 3;
 const MAX_TASKS = 6;
+/** 별점 요청: 토마토를 이만큼 심은 뒤부터, 한 번 물으면 이 기간은 다시 묻지 않는다 */
+const REVIEW_MIN_PLANTS = 3;
+const REVIEW_GAP_MS = 120 * 24 * 60 * 60 * 1000;
 
 const WEEKDAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
 function formatDay(key: string) {
@@ -123,6 +129,11 @@ function Home() {
   /** 토마토를 심을 때마다 1씩 올려 폭죽 애니메이션을 처음부터 다시 튼다 (0이면 숨김) */
   const [confetti, setConfetti] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** 할 일 6개(인앱 구매)를 샀는지, 앱스토어 가격 */
+  const [pro, setPro] = useState(false);
+  const [price, setPrice] = useState<string | null>(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [buying, setBuying] = useState(false);
   const [grassColor, setGrassColor] = useState<GrassColor>('red');
   const [minutes, setMinutes] = useState(STEP_MINUTES);
   const [totalMs, setTotalMs] = useState(STEP_MINUTES * 60_000);
@@ -162,6 +173,12 @@ function Home() {
       TaskBridge.getSetting('timerPaused').catch(() => null),
       TaskBridge.getSetting('darkMode').catch(() => null),
     ]);
+    TaskBridge.getPro()
+      .then((status) => {
+        setPro(status.pro);
+        if (status.price) setPrice(status.price);
+      })
+      .catch(() => {});
     // 기본은 다크 모드. 설정에서 끈 적이 있으면('0') 라이트, 'system'이면 폰 설정을 따른다.
     setDarkPref(darkSetting === 'system' ? 'system' : darkSetting === '0' ? 'off' : 'on');
     setToday(todayKey());
@@ -190,6 +207,12 @@ function Home() {
         .catch(() => {});
     restore();
     const retry = setTimeout(restore, 5000);
+    // 잠긴 4~6 위젯을 누르면 threetask://pro 로 열린다 → 결제 화면
+    const openFromURL = (url?: string | null) => {
+      if (url?.startsWith('threetask://pro')) setPaywallOpen(true);
+    };
+    Linking.getInitialURL().then(openFromURL).catch(() => {});
+    const urlSub = Linking.addEventListener('url', ({ url }) => openFromURL(url));
     // 위젯에서 체크하고 앱으로 돌아왔을 때 다시 읽는다.
     // 홈으로 나갈 때는 입력 중이던 내용을 바로 저장해 위젯이 곧바로 바뀌게 한다.
     // (백그라운드에서는 JS 타이머가 멈춰 0.4초 디바운스 저장이 앱을 다시 열 때까지 밀린다)
@@ -199,6 +222,7 @@ function Home() {
     });
     return () => {
       sub.remove();
+      urlSub.remove();
       clearTimeout(retry);
     };
   }, [refresh, flush]);
@@ -254,7 +278,9 @@ function Home() {
   const finished = session != null && remaining <= 0;
   // 제목이 있는 마지막 칸까지는 항상 보여주고, 추가 버튼으로 연 칸도 보여준다.
   const lastFilled = day.tasks.reduce((acc, t, i) => (t.title.trim() ? i + 1 : acc), 0);
-  const rowCount = Math.min(MAX_TASKS, Math.max(BASE_TASKS, lastFilled, BASE_TASKS + extraRows));
+  // 사지 않았으면 3칸까지만 (4~6번째 칸에 남은 기록이 있어도 보이지 않는다).
+  const rowLimit = pro ? MAX_TASKS : BASE_TASKS;
+  const rowCount = Math.min(rowLimit, Math.max(BASE_TASKS, lastFilled, BASE_TASKS + extraRows));
   const rows = day.tasks.slice(0, rowCount);
   const planted = history.planted.includes(day.day);
   const isFuture = day.day > today;
@@ -326,6 +352,47 @@ function Home() {
     if (next) {
       setConfetti((c) => c + 1);
       TaskBridge.haptic('success');
+      if (day.day === today) maybeAskReview(history.planted.length + 1);
+    }
+  };
+  // 별점은 기분 좋은 순간에 묻는다: 오늘 토마토를 심었고, 지금까지 REVIEW_MIN_PLANTS번 이상 심었을 때.
+  // 폭죽이 끝난 뒤에 띄우고, 한 번 물으면 REVIEW_GAP_MS 동안은 다시 묻지 않는다.
+  const maybeAskReview = async (plantedCount: number) => {
+    if (plantedCount < REVIEW_MIN_PLANTS) return;
+    const last = Number((await TaskBridge.getSetting('reviewAskedAt').catch(() => null)) ?? 0);
+    if (Date.now() - last < REVIEW_GAP_MS) return;
+    await TaskBridge.setSetting('reviewAskedAt', String(Date.now())).catch(() => {});
+    setTimeout(() => TaskBridge.requestReview(), 2500);
+  };
+  const buyPro = async () => {
+    setBuying(true);
+    try {
+      const result = await TaskBridge.purchasePro();
+      if (result === 'purchased') {
+        setPro(true);
+        setPaywallOpen(false);
+        setExtraRows(Math.max(extraRows, 1));
+        TaskBridge.haptic('success');
+      } else if (result === 'pending') {
+        Alert.alert('결제 승인을 기다리는 중이에요', '승인되면 자동으로 열려요.');
+      }
+    } catch {
+      Alert.alert('결제하지 못했어요', '잠시 후 다시 시도해 주세요.');
+    } finally {
+      setBuying(false);
+    }
+  };
+  const restorePro = async () => {
+    setBuying(true);
+    try {
+      const owned = await TaskBridge.restorePro();
+      setPro(owned);
+      if (owned) setPaywallOpen(false);
+      Alert.alert(owned ? '구매를 복원했어요' : '복원할 구매가 없어요');
+    } catch {
+      Alert.alert('복원하지 못했어요', '잠시 후 다시 시도해 주세요.');
+    } finally {
+      setBuying(false);
     }
   };
 
@@ -387,8 +454,12 @@ function Home() {
             </View>
           ))}
           {rowCount < MAX_TASKS ? (
-            <Pressable style={[styles.row, styles.rowBorder, darkMode && styles.borderDark]} onPress={() => setExtraRows(rowCount - BASE_TASKS + 1)}>
-              <Text style={[styles.addText, { color: accent }]}>+ 할 일 추가 ({rowCount}/{MAX_TASKS})</Text>
+            <Pressable
+              style={[styles.row, styles.rowBorder, darkMode && styles.borderDark]}
+              onPress={() => (pro ? setExtraRows(rowCount - BASE_TASKS + 1) : setPaywallOpen(true))}>
+              <Text style={[styles.addText, { color: accent }]}>
+                + 할 일 추가 ({rowCount}/{MAX_TASKS}){pro ? '' : ' 🔒'}
+              </Text>
             </Pressable>
           ) : null}
         </View>
@@ -659,6 +730,61 @@ function Home() {
                 trackColor={{ true: accent, false: undefined }}
               />
             </View>
+            <View style={styles.settingRow}>
+              <Text style={[styles.settingLabel, ink]}>할 일 6개</Text>
+              {pro ? (
+                <Text style={styles.settingValue}>사용 중</Text>
+              ) : (
+                <Pressable
+                  hitSlop={8}
+                  onPress={() => {
+                    setSettingsOpen(false);
+                    setPaywallOpen(true);
+                  }}>
+                  <Text style={[styles.settingLink, { color: accent }]}>열기</Text>
+                </Pressable>
+              )}
+            </View>
+            {pro ? null : (
+              <Pressable hitSlop={8} onPress={restorePro} disabled={buying} style={styles.settingRow}>
+                <Text style={[styles.settingLabel, ink]}>구매 복원</Text>
+              </Pressable>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+      <Modal visible={paywallOpen} transparent animationType="fade" onRequestClose={() => setPaywallOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => !buying && setPaywallOpen(false)}>
+          <Pressable style={[styles.sheet, darkMode && styles.sheetDark]} onPress={() => {}}>
+            <Text style={[styles.sheetTitle, ink]}>할 일을 6개까지 🍅</Text>
+            {[
+              '하루에 할 일을 6개까지 적을 수 있어요',
+              '잠금화면 위젯 "오늘 할 일 4~6"을 쓸 수 있어요',
+              '한 번만 결제하면 계속 써요 (구독 아님)',
+            ].map((line) => (
+              <View key={line} style={styles.perk}>
+                <Text style={[styles.perkCheck, { color: accent }]}>✓</Text>
+                <Text style={[styles.perkText, ink]}>{line}</Text>
+              </View>
+            ))}
+            <Pressable
+              disabled={buying}
+              onPress={buyPro}
+              style={[styles.primary, styles.buyButton, { backgroundColor: accent }, buying && { opacity: 0.6 }]}>
+              {buying ? (
+                <ActivityIndicator color="#FFF" />
+              ) : (
+                <Text style={styles.primaryText}>{price ? `${price}에 열기` : '열기'}</Text>
+              )}
+            </Pressable>
+            <View style={styles.paywallLinks}>
+              <Pressable hitSlop={8} disabled={buying} onPress={restorePro}>
+                <Text style={styles.extendText}>구매 복원</Text>
+              </Pressable>
+              <Pressable hitSlop={8} disabled={buying} onPress={() => setPaywallOpen(false)}>
+                <Text style={styles.extendText}>나중에</Text>
+              </Pressable>
+            </View>
           </Pressable>
         </Pressable>
       </Modal>
@@ -683,6 +809,13 @@ const styles = StyleSheet.create({
   sheetTitle: { fontSize: 20, fontWeight: '800', color: '#1C1C1E', marginBottom: 18 },
   settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 },
   settingLabel: { fontSize: 17, color: '#1C1C1E' },
+  settingValue: { fontSize: 15, color: '#8E8E93' },
+  settingLink: { fontSize: 16, fontWeight: '700' },
+  perk: { flexDirection: 'row', gap: 10, paddingVertical: 5 },
+  perkCheck: { fontSize: 16, fontWeight: '800' },
+  perkText: { flex: 1, fontSize: 16, color: '#1C1C1E' },
+  buyButton: { flex: 0, marginTop: 20 },
+  paywallLinks: { flexDirection: 'row', justifyContent: 'center', gap: 28, marginTop: 16 },
   dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, marginBottom: 14 },
   date: { fontSize: 24, fontWeight: '800', color: '#1C1C1E' },
   todayLink: { fontSize: 15, fontWeight: '700' },

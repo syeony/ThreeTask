@@ -23,6 +23,12 @@ enum SharedStore {
   static let historyKey = "dayHistory.v1"
   /// [잔디심기]를 누른 날짜 목록
   static let plantedKey = "plantedDays.v1"
+  /// 할 일 6개(인앱 구매)를 샀는지. 앱이 StoreKit에서 확인해 적어 두고, 위젯은 이 값만 읽는다.
+  static let proKey = "purchase.sixTasks"
+  /// 사지 않았을 때 쓸 수 있는 할 일 개수
+  static let freeTaskCount = 3
+
+  static var isPro: Bool { defaults.bool(forKey: proKey) }
 
   static var defaults: UserDefaults {
     UserDefaults(suiteName: appGroup) ?? .standard
